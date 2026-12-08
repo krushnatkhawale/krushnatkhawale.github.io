@@ -20,6 +20,50 @@ const ErrorLogSchema = new mongoose.Schema({
 
 const ErrorLog = mongoose.model('ErrorLog', ErrorLogSchema);
 
+const SessionInsightSchema = new mongoose.Schema({
+  sessionId: { type: String, required: true, unique: true, index: true },
+  triggerReason: String,
+  questionCount: Number,
+  createdAt: String,
+  updatedAt: String,
+  visitorContact: {
+    name: String,
+    contact: String,
+    note: String,
+    submittedAt: String
+  },
+  agentAnalysis: {
+    visitorIntent: String,
+    leadScore: String,
+    confidence: Number,
+    executiveSummary: String,
+    keyTopics: [String],
+    knowledgeGaps: [String],
+    suggestedReply: String
+  },
+  visitorWrapUp: {
+    summary: String,
+    highlights: [
+      {
+        title: String,
+        reason: String,
+        targetUrl: String
+      }
+    ],
+    closingNote: String
+  },
+  transcript: [
+    {
+      qNumber: Number,
+      question: String,
+      answer: String,
+      timestamp: String
+    }
+  ]
+}, { collection: 'session_insights' });
+
+const SessionInsight = mongoose.model('SessionInsight', SessionInsightSchema);
+
 /**
  * Lazy-load MongoDB connection. 
  */
@@ -99,6 +143,45 @@ const logService = {
   deleteLog: async (id) => {
     await ensureDbConnection();
     return await RequestLog.findByIdAndDelete(id);
+  },
+
+  /**
+   * Upsert a post-quota / session-end AI agent insight by sessionId.
+   */
+  upsertSessionInsight: async (sessionId, insightData) => {
+    try {
+      await ensureDbConnection();
+      const now = new Date().toISOString();
+      const updateSet = { ...insightData, updatedAt: now };
+      delete updateSet.createdAt;
+
+      return await SessionInsight.findOneAndUpdate(
+        { sessionId },
+        {
+          $set: updateSet,
+          $setOnInsert: { sessionId, createdAt: now }
+        },
+        { upsert: true, new: true }
+      );
+    } catch (err) {
+      console.error('Failed to upsert session insight to DB:', err);
+      return null;
+    }
+  },
+
+  /**
+   * Retrieve all session insights, optionally filtered by intent or leadScore.
+   */
+  getAllSessionInsights: async (filters = {}) => {
+    await ensureDbConnection();
+    const query = {};
+    if (filters.intent) {
+      query['agentAnalysis.visitorIntent'] = filters.intent;
+    }
+    if (filters.leadScore) {
+      query['agentAnalysis.leadScore'] = filters.leadScore;
+    }
+    return await SessionInsight.find(query).sort({ updatedAt: -1 });
   }
 };
 
