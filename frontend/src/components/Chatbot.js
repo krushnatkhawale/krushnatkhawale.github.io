@@ -5,6 +5,7 @@ import '../styles/Chatbot.css';
 
 function Chatbot({ isDarkMode }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isOpening, setIsOpening] = useState(false);
   const [messages, setMessages] = useState([
     {
       id: 1,
@@ -18,6 +19,12 @@ function Chatbot({ isDarkMode }) {
   const [sessionId, setSessionId] = useState(null);
   const messagesEndRef = useRef(null);
   const isFirstRender = useRef(true);
+
+  useEffect(() => {
+    if (!isOpening) return undefined;
+    const timer = window.setTimeout(() => setIsOpening(false), 1850);
+    return () => window.clearTimeout(timer);
+  }, [isOpening]);
 
   // Initialize session ID
   useEffect(() => {
@@ -76,6 +83,8 @@ function Chatbot({ isDarkMode }) {
 
     if (!inputValue.trim() || isLoading) return;
 
+    setIsOpening(false);
+
     // Track user message sent (without logging raw text to protect privacy)
     ReactGA.event({
       category: 'Chatbot',
@@ -97,7 +106,6 @@ function Chatbot({ isDarkMode }) {
     setQuestionsRemaining(prev => prev - 1);
 
     try {
-      console.log("chatbot request: ", inputValue   );        
       // Call backend API
       const backendURL = process.env.REACT_APP_BACKEND_URL || 'https://krushnatkhawale-github-io.onrender.com';
       const response = await fetch(`${backendURL}/api/chat`, {
@@ -170,8 +178,12 @@ function Chatbot({ isDarkMode }) {
       {/* Floating Bubble */}
       <button
         className={`chatbot-bubble ${isOpen ? 'open' : ''}`}
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => {
+          if (!isOpen) setIsOpening(true);
+          setIsOpen(!isOpen);
+        }}
         title="Chat with portfolio assistant"
+        aria-label={isOpen ? 'Close portfolio assistant chat' : 'Open portfolio assistant chat'}
       >
         <span>Chat</span>
         {/* Add a small margin to separate text and icon */}
@@ -182,7 +194,7 @@ function Chatbot({ isDarkMode }) {
       {isOpen && (
         <div className={`chatbot-window ${isDarkMode ? 'dark-mode' : 'light-mode'}`}>
           {/* Header */}
-          <div className="chatbot-header">
+          <div className={`chatbot-header ${isOpening ? 'is-opening' : ''} ${isLoading ? 'is-loading' : ''}`}>
             <h3>Portfolio Assistant</h3>
             <button
               className="close-btn"

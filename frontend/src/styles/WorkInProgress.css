@@ -1,0 +1,59 @@
+.work-in-progress {
+  display: grid;
+  min-height: calc(100vh - 150px);
+  place-items: center;
+  padding: 48px 20px;
+  background: transparent;
+}
+
+.work-in-progress-card {
+  width: min(100%, 620px);
+  padding: clamp(28px, 6vw, 56px);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--surface-bg-color);
+  box-shadow: 0 16px 42px var(--shadow-color);
+  text-align: center;
+}
+
+.work-in-progress-icon {
+  display: block;
+  margin-bottom: 12px;
+  font-size: 34px;
+}
+
+.work-in-progress .eyebrow {
+  margin: 0 0 8px;
+  color: var(--secondary-accent-color);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.work-in-progress h1 {
+  margin: 0;
+  color: var(--text-color);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(32px, 6vw, 48px);
+  font-weight: 400;
+  letter-spacing: -0.05em;
+}
+
+.work-in-progress-copy {
+  margin: 16px auto;
+  color: var(--text-secondary-color);
+  font-size: 14px;
+}
+
+.work-in-progress-copy a {
+  font-weight: 600;
+}
+
+.work-in-progress-thanks {
+  margin: 24px 0 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-color);
+  color: var(--text-secondary-color);
+  font-size: 12px;
+}

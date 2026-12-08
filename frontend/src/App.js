@@ -27,8 +27,16 @@ const ROUTE_TITLES = {
   '/about': 'About | Krushnat Khavale',
 };
 
+const THEMES = {
+  paper: false,
+  obsidian: true,
+  aurora: true,
+  grove: true,
+  ember: false,
+};
+
 // Component to track page views
-function AppContent({ isDarkMode, toggleDarkMode }) {
+function AppContent({ theme, isDarkMode, changeTheme }) {
   const location = useLocation();
 
   useEffect(() => {
@@ -49,14 +57,14 @@ function AppContent({ isDarkMode, toggleDarkMode }) {
 
   return (
     <>
-      <Header isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} />
+      <Header theme={theme} changeTheme={changeTheme} />
       <main>
         <Routes>
-          <Route path="/" element={<Home isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} />} />
-          <Route path="/projects" element={<WorkInProgress isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} />} />
-          <Route path="/blogs" element={<Blogs isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} />} />
-          <Route path="/contact" element={<Contact isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} />} />
-          <Route path="/about" element={<About isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} />} />
+          <Route path="/" element={<Home isDarkMode={isDarkMode} />} />
+          <Route path="/projects" element={<WorkInProgress isDarkMode={isDarkMode} />} />
+          <Route path="/blogs" element={<Blogs isDarkMode={isDarkMode} />} />
+          <Route path="/contact" element={<Contact isDarkMode={isDarkMode} />} />
+          <Route path="/about" element={<About isDarkMode={isDarkMode} />} />
           {/* You can add a 404 Not Found route here if you like */}
           {/* <Route path="*" element={<div>Page Not Found</div>} /> */}
         </Routes>
@@ -67,32 +75,34 @@ function AppContent({ isDarkMode, toggleDarkMode }) {
 }
 
 function App() {
-  // State to manage dark mode
-  const [isDarkMode, setIsDarkMode] = useState(() => {
-    // Check localStorage for saved preference
-    const savedMode = localStorage.getItem('darkMode');
-    return savedMode === 'true' ? true : false;
+  const [theme, setTheme] = useState(() => {
+    const savedTheme = localStorage.getItem('siteTheme');
+    if (savedTheme && Object.prototype.hasOwnProperty.call(THEMES, savedTheme)) {
+      return savedTheme;
+    }
+    return localStorage.getItem('darkMode') === 'true' ? 'obsidian' : 'paper';
   });
+  const isDarkMode = THEMES[theme];
 
-  // Effect to update body class and localStorage when isDarkMode changes
   useEffect(() => {
+    document.documentElement.dataset.theme = theme;
     if (isDarkMode) {
       document.body.classList.add('dark-mode');
     } else {
       document.body.classList.remove('dark-mode');
     }
-    localStorage.setItem('darkMode', isDarkMode);
-  }, [isDarkMode]);
-
-  // Function to toggle dark mode
-  const toggleDarkMode = () => {
-    setIsDarkMode(prevMode => !prevMode);
-  };
+    localStorage.setItem('siteTheme', theme);
+    localStorage.setItem('darkMode', String(isDarkMode));
+  }, [theme, isDarkMode]);
 
   return (
     <Router>
       <div className="App">
-        <AppContent isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} />
+        <AppContent
+          theme={theme}
+          isDarkMode={isDarkMode}
+          changeTheme={setTheme}
+        />
         <Chatbot isDarkMode={isDarkMode} />
       </div>
     </Router>

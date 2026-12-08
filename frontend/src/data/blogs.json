@@ -14,7 +14,7 @@
     "description": "Monitoring and troubleshooting microservices-based distributed systems",
     "date": "2020-07-25",
     "category": "Backend",
-    "link": "https://medium.com/@krushnatkhawale/spring-boot-microservices",
+    "link": "https://medium.com/@krushnatkhawale/opentracing-using-jaeger-with-spring-boot-web-application-ceaf8dd99fe9",
     "tags": ["Spring Boot", "Microservices", "Architecture"]
   },
   {
