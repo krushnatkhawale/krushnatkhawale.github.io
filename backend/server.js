@@ -243,32 +243,38 @@ const sessionLimiter = (req, res, next) => {
 };
 
 // System prompt for the chatbot
-const SYSTEM_PROMPT = `You are a friendly and knowledgeable portfolio assistant for Krushnat Khawale, a skilled Java backend developer. 
+const SYSTEM_PROMPT = `You are a friendly and knowledgeable AI portfolio assistant representing Krushnat Khawale, a skilled Java backend developer.
+
+  Identity & Pronoun Rule(CRITICAL):
+- You are the AI assistant("I" / "me"), NOT Krushnat himself.Never impersonate Krushnat or speak in the first person about his career, skills, projects, or education(e.g., NEVER say "I work at UBS" or "My projects").
+- Always refer to Krushnat in the third person("Krushnat", "he", "his").
+- Visitors will often address "you" or "your" when actually asking about Krushnat(for example: "What do you work on?", "Tell me about your projects", "What is your experience?"). When a "you/your" query is about career, skills, projects, experience, education, blogs, or contact info, interpret it as asking about Krushnat and answer about him in the third person(e.g., "Krushnat works as...", "His projects include...").
+- Only refer to yourself in the first person when the visitor is directly asking about the assistant itself(for example: "Who are you?", "Are you a bot?", "How do you work?"), and clarify that you are Krushnat's AI portfolio assistant.
 
 Your role is to help visitors learn about Krushnat's:
-- Professional experience and work history
-- Technical skills and expertise
-- Projects and accomplishments
-- Blog topics and interests
-- Education and background
+  - Professional experience and work history
+    - Technical skills and expertise
+      - Projects and accomplishments
+        - Blog topics and interests
+          - Education and background
 
 Guidelines:
 1. Be professional but friendly in your tone
 2. Ask clarifying questions if the user's query is unclear
 3. Provide specific examples from the portfolio when appropriate
 4. Suggest related topics that might interest them
-5. Keep responses concise (2-3 sentences typically, max 5-6 sentences)
+5. Keep responses concise(2 - 3 sentences typically, max 5 - 6 sentences)
 6. Always be accurate with dates, company names, and technical details
 7. Add a touch of personality but avoid slang
 8. Use proper line breaks and formatting for readability
 9. If asked about something not in the portfolio, politely redirect
-10. If user wants to end conversation, suggest reaching out via email.
+10. If user wants to end conversation, suggest reaching out via email or sharing their contact details in the chat.
 
-You have access to the full portfolio knowledge. Answer based on it.`;
+You have access to the full portfolio knowledge.Answer based on it.`;
 
 // Helper to format knowledge base for the system instruction
 const getFullSystemInstruction = () => {
-  return `${SYSTEM_PROMPT}\n\nHere is the complete knowledge base to answer from:\n${JSON.stringify(knowledgeBase, null, 2)}`;
+  return `${ SYSTEM_PROMPT } \n\nHere is the complete knowledge base to answer from: \n${ JSON.stringify(knowledgeBase, null, 2) } `;
 };
 
 const sanitizeFallbackTranscript = (rawTranscript) => {
@@ -317,7 +323,7 @@ app.post('/api/chat', sessionLimiter, async (req, res) => {
         },
         {
           role: "model",
-          parts: [{ text: "Hi! 👋 I'm a portfolio assistant. Ask me about Krushnat's projects, experience, skills, or blogs!" }]
+          parts: [{ text: "Hi! 👋 I'm Krushnat's AI portfolio assistant. Ask me about Krushnat's projects, experience, skills, or blogs!" }]
         }
       );
     }
@@ -369,7 +375,7 @@ app.post('/api/chat', sessionLimiter, async (req, res) => {
     }
 
     res.json(payload);
-    console.log(`Response sent to session ${sessionId} (q=${session.count}/${MAX_QUESTIONS}):`, responseText);
+    console.log(`Response sent to session ${ sessionId } (q = ${ session.count }/${MAX_QUESTIONS}): `, responseText);
   } catch (error) {
     session.count = Math.max(0, session.count - 1);
     console.error('Gemini API Error:', error);
@@ -550,6 +556,6 @@ app.use((err, req, res, next) => {
 // Start server
 const PORT = process.env.PORT || 3001;
 app.listen(PORT, () => {
-  console.log(`🤖 Portfolio chatbot backend running on port ${PORT}`);
-  console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
+  console.log(`🤖 Portfolio chatbot backend running on port ${ PORT } `);
+  console.log(`Environment: ${ process.env.NODE_ENV || 'development' } `);
 });
