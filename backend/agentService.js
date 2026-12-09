@@ -92,13 +92,13 @@ function normalizeAgentOutput(parsed, fallback) {
 
   const highlights = Array.isArray(rawVisitor.highlights)
     ? rawVisitor.highlights
-        .filter((h) => h && typeof h.title === 'string')
-        .slice(0, 3)
-        .map((h) => ({
-          title: h.title.trim().slice(0, 80),
-          reason: typeof h.reason === 'string' ? h.reason.trim().slice(0, 140) : '',
-          targetUrl: typeof h.targetUrl === 'string' && h.targetUrl.trim() ? h.targetUrl.trim() : '#projects'
-        }))
+      .filter((h) => h && typeof h.title === 'string')
+      .slice(0, 3)
+      .map((h) => ({
+        title: h.title.trim().slice(0, 80),
+        reason: typeof h.reason === 'string' ? h.reason.trim().slice(0, 140) : '',
+        targetUrl: typeof h.targetUrl === 'string' && h.targetUrl.trim() ? h.targetUrl.trim() : '#projects'
+      }))
     : fallback.visitorWrapUp.highlights;
 
   const intent = VALID_INTENTS.has(rawOwner.visitorIntent)
@@ -146,7 +146,7 @@ function normalizeAgentOutput(parsed, fallback) {
 /**
  * Run the two-part post-quota / session-end AI agent over the captured Q&A transcript.
  */
-async function runTwoPartAgent({ genAI, knowledgeBase, transcript, visitorContact, triggerReason, resetWindowHours = 3 }) {
+async function runTwoPartAgent({ llmClient, knowledgeBase, transcript, visitorContact, triggerReason, resetWindowHours = 3 }) {
   const safeTranscript = Array.isArray(transcript) ? transcript : [];
   const fallback = buildFallbackResult({ transcript: safeTranscript, visitorContact, resetWindowHours });
 
@@ -155,7 +155,6 @@ async function runTwoPartAgent({ genAI, knowledgeBase, transcript, visitorContac
   }
 
   try {
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash-lite' });
 
     const formattedTranscript = safeTranscript
       .map((item, idx) => `Q${item.qNumber || idx + 1}: ${item.question}\nA${item.qNumber || idx + 1}: ${item.answer}`)
@@ -173,10 +172,10 @@ ${contactContext}
 
 Portfolio sections & links available in knowledge base:
 ${JSON.stringify({
-  experience: knowledgeBase?.portfolio?.experience?.map((e) => ({ title: e.title, company: e.company, time: e.time })),
-  projects: knowledgeBase?.portfolio?.projects?.map((p) => ({ title: p.title, techStack: p.techStack, link: p.link })),
-  blogs: knowledgeBase?.portfolio?.blogs?.map((b) => ({ title: b.title, category: b.category, link: b.link }))
-})}
+      experience: knowledgeBase?.portfolio?.experience?.map((e) => ({ title: e.title, company: e.company, time: e.time })),
+      projects: knowledgeBase?.portfolio?.projects?.map((p) => ({ title: p.title, techStack: p.techStack, link: p.link })),
+      blogs: knowledgeBase?.portfolio?.blogs?.map((b) => ({ title: b.title, category: b.category, link: b.link }))
+    })}
 
 Captured Q&A Transcript:
 ${formattedTranscript}
@@ -213,15 +212,12 @@ Return strict JSON only, with no markdown fences or commentary:
   }
 }`;
 
-    const result = await model.generateContent({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: {
-        maxOutputTokens: 650,
-        temperature: 0.3
-      }
+    const rawText = await llmClient.createChatCompletion({
+      messages: [{ role: 'user', content: prompt }],
+      maxTokens: 650,
+      temperature: 0.3
     });
 
-    const rawText = result?.response?.text?.();
     const parsed = parseJsonResponse(rawText);
     return normalizeAgentOutput(parsed, fallback);
   } catch (error) {

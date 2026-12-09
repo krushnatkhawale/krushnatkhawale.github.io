@@ -1,11 +1,11 @@
 const express = require('express');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
-const { GoogleGenerativeAI } = require('@google/generative-ai');
 const fs = require('fs');
 const path = require('path');
 const logService = require('./logService');
 const { runTwoPartAgent } = require('./agentService');
+const { createLlmClient } = require('./llmClient');
 require('dotenv').config();
 
 const app = express();
@@ -167,8 +167,8 @@ const hasUnanalyzedChanges = (session) => {
   );
 };
 
-// Initialize Gemini
-const genAI = new GoogleGenerativeAI(process.env.GOOGLE_GEMINI_API_KEY);
+// Initialize provider-agnostic OpenAI Chat Completions client (defaults to Gemini endpoint)
+const llmClient = createLlmClient();
 
 /**
  * Run the two-part post-quota / session-end AI agent and persist insights to MongoDB.
@@ -195,7 +195,7 @@ const finalizeSession = async (sessionId, session, triggerReason = 'quota_exceed
   session.finalizingPromise = (async () => {
     try {
       const agentResult = await runTwoPartAgent({
-        genAI,
+        llmClient,
         knowledgeBase,
         transcript: session.transcript,
         visitorContact: session.visitorContact,
@@ -350,44 +350,32 @@ app.post('/api/chat', sessionLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Message too long (max 500 characters)' });
     }
 
-    // Call Gemini API
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash-lite' });
+    const trimmedMessage = message.trim();
+    const initialGreeting = "Hi! 👋 I'm Krushnat's AI portfolio assistant. Ask me about Krushnat's projects, experience, skills, or blogs!";
 
-    // Build full history for this request
-    const geminiHistory = [...session.history];
+    // Build OpenAI-compatible chat completion messages
+    const conversationHistory = session.history.length === 0
+      ? [{ role: 'assistant', content: initialGreeting }]
+      : session.history;
 
-    // Inject system prompt + knowledge ONLY on the first message of the session
-    if (geminiHistory.length === 0) {
-      geminiHistory.push(
-        {
-          role: "user",
-          parts: [{ text: getFullSystemInstruction() }]
-        },
-        {
-          role: "model",
-          parts: [{ text: "Hi! 👋 I'm Krushnat's AI portfolio assistant. Ask me about Krushnat's projects, experience, skills, or blogs!" }]
-        }
-      );
-    }
+    const messages = [
+      { role: 'system', content: getFullSystemInstruction() },
+      ...conversationHistory,
+      { role: 'user', content: trimmedMessage }
+    ];
 
-    const chat = model.startChat({
-      history: geminiHistory,
-      generationConfig: {
-        maxOutputTokens: 300,
-        temperature: 0.7,
-      },
+    const responseText = await llmClient.createChatCompletion({
+      messages,
+      maxTokens: 300,
+      temperature: 0.7
     });
 
-    const trimmedMessage = message.trim();
-    const result = await chat.sendMessage(trimmedMessage);
-    const responseText = result.response.text();
-
-    // Persist turn into both Gemini chat history and structured Q&A transcript
-    geminiHistory.push(
-      { role: 'user', parts: [{ text: trimmedMessage }] },
-      { role: 'model', parts: [{ text: responseText }] }
-    );
-    session.history = geminiHistory;
+    // Persist turn into both chat history and structured Q&A transcript
+    session.history = [
+      ...conversationHistory,
+      { role: 'user', content: trimmedMessage },
+      { role: 'assistant', content: responseText }
+    ];
     session.lastActivityAt = Date.now();
     session.transcript.push({
       qNumber: session.count,
@@ -421,7 +409,7 @@ app.post('/api/chat', sessionLimiter, async (req, res) => {
   } catch (error) {
     session.count = Math.max(0, session.count - 1);
     const remaining = Math.max(0, MAX_QUESTIONS - session.count);
-    console.error('Gemini API Error:', error);
+    console.error('LLM API Error:', error);
 
     logService.createErrorLog({
       timestamp: new Date().toISOString(),
@@ -434,7 +422,7 @@ app.post('/api/chat', sessionLimiter, async (req, res) => {
     const msg = error?.message || '';
     const status = error?.status;
 
-    if (/api key|api_key_invalid/i.test(msg)) {
+    if (error?.code === 'MISSING_API_KEY' || status === 401 || status === 403 || /api key|api_key_invalid/i.test(msg)) {
       return res.status(500).json({
         code: 'CONFIG_ERROR',
         remaining,

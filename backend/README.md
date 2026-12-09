@@ -1,10 +1,11 @@
 # Portfolio Chatbot Backend
 
-Node.js + Express backend for Krushnat Khawale's portfolio chatbot using Google Gemini (`gemini-2.5-flash-lite`) and MongoDB.
+Node.js + Express backend for Krushnat Khawale's portfolio chatbot using a provider-agnostic **OpenAI Chat Completions** client (defaulting to Google Gemini's OpenAI-compatible endpoint with `gemini-2.5-flash-lite`) and MongoDB.
 
 ## Features
 
-- Google Gemini chat integration with portfolio knowledge injection and assistant-vs-owner identity rules
+- OpenAI Chat Completions client (`llmClient.js`) supporting **Google Gemini, Groq, xAI Grok, OpenRouter, DeepSeek, or OpenAI** with zero code changes (plus optional `503`/`429` fallback model)
+- Portfolio knowledge injection and assistant-vs-owner identity rules
 - Externalized session & quota configuration via `chatbot-config.json` (default: 5 questions per 3-hour window, reminder after question 3)
 - Two-part post-quota / session-end AI agent (`agentService.js`):
   - **Visitor wrap-up (`visitorWrapUp`):** Concise summary, tailored portfolio highlights, and 3-hour cooldown / contact reminder
@@ -38,7 +39,7 @@ Create a `.env` file in `backend/`:
 cp .env.example .env
 ```
 
-Set the required variables:
+Set the required variables (existing `GOOGLE_GEMINI_API_KEY` works out of the box):
 
 ```env
 GOOGLE_GEMINI_API_KEY=your_api_key_here
@@ -47,6 +48,19 @@ ADMIN_KEY=your_secret_admin_key_here
 FRONTEND_URL=https://krushnatkhawale.github.io
 NODE_ENV=development
 PORT=3001
+```
+
+To switch providers or add a fallback model with **zero code changes**, set:
+
+```env
+LLM_BASE_URL=https://api.groq.com/openai/v1
+LLM_API_KEY=your_provider_api_key
+LLM_MODEL=openai/gpt-oss-20b
+
+# Optional fallback if primary returns 503 or 429
+LLM_FALLBACK_BASE_URL=https://openrouter.ai/api/v1
+LLM_FALLBACK_API_KEY=your_openrouter_key
+LLM_FALLBACK_MODEL=openrouter/free
 ```
 
 ### 3. Externalized Configuration (`chatbot-config.json`)
@@ -84,8 +98,8 @@ npm run dev
 # Production
 npm start
 
-# Unit tests for the two-part agent
-node --test agentService.test.js
+# Unit tests for LLM client and two-part agent
+npm test
 ```
 
 ## API Endpoints
@@ -140,7 +154,9 @@ Lightweight health check endpoint used by the frontend on initial page load to w
 ```text
 backend/
 ├── server.js            # Express server, rate limiter, endpoints & idle sweep
-├── agentService.js      # Two-part post-quota / session-end Gemini agent
+├── llmClient.js         # Zero-dependency OpenAI Chat Completions client + fallback
+├── llmClient.test.js    # Unit tests for OpenAI-compatible client & config resolution
+├── agentService.js      # Two-part post-quota / session-end AI agent
 ├── agentService.test.js # Unit tests for agent parsing, normalization & fallback
 ├── logService.js        # MongoDB schemas (RequestLog, ErrorLog, SessionInsight)
 ├── chatbot-config.json  # Externalized chatbot quota, toggle & timeout config
