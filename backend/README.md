@@ -1,20 +1,25 @@
 # Portfolio Chatbot Backend
 
-Node.js + Express backend for the portfolio chatbot using Google Gemini API.
+Node.js + Express backend for Krushnat Khawale's portfolio chatbot using Google Gemini (`gemini-2.5-flash-lite`) and MongoDB.
 
 ## Features
 
-- ✅ Google Gemini integration for AI responses
-- ✅ Rate limiting (5 questions per 24 hours per session)
-- ✅ Session-based tracking
-- ✅ CORS configured for GitHub Pages
-- ✅ Production-ready deployment to Render
+- Google Gemini chat integration with portfolio knowledge injection and assistant-vs-owner identity rules
+- Externalized session & quota configuration via `chatbot-config.json` (default: 5 questions per 3-hour window, reminder after question 3)
+- Two-part post-quota / session-end AI agent (`agentService.js`):
+  - **Visitor wrap-up (`visitorWrapUp`):** Concise summary, tailored portfolio highlights, and 3-hour cooldown / contact reminder
+  - **Owner intelligence (`ownerAnalysis`):** Intent classification, lead score, key topics, knowledge gaps, and suggested follow-up stored in MongoDB (`session_insights`)
+- Automatic session capture via `POST /api/session/finalize` (tab close / idle beacon) and a 1-minute server sweep for sessions idle for 10+ minutes
+- Inline visitor contact capture via `POST /api/session/contact` without consuming question quota
+- Upstream Gemini error handling (`503` high demand / `429` API quota) that refunds the visitor's question count
+- MongoDB request, error, and session insight logging with admin-protected endpoints (`ADMIN_KEY`)
 
 ## Prerequisites
 
-- Node.js 16+ 
-- npm or yarn
-- Google Gemini API key (free tier available at https://makersuite.google.com/app/apikey)
+- Node.js 18+ (Node 24+ supported; built-in `node --test` used for unit tests)
+- npm
+- Google Gemini API key from Google AI Studio (`https://aistudio.google.com/apikey`)
+- MongoDB connection string (`MONGODB_URI`) for request logs, error logs, and `session_insights`
 
 ## Setup
 
@@ -27,150 +32,124 @@ npm install
 
 ### 2. Configure Environment Variables
 
-Create a `.env` file in the backend folder:
+Create a `.env` file in `backend/`:
 
 ```bash
 cp .env.example .env
 ```
 
-Then edit `.env` and add your Google Gemini API key:
+Set the required variables:
 
-```
+```env
 GOOGLE_GEMINI_API_KEY=your_api_key_here
+MONGODB_URI=mongodb+srv://...
+ADMIN_KEY=your_secret_admin_key_here
+FRONTEND_URL=https://krushnatkhawale.github.io
+NODE_ENV=development
+PORT=3001
 ```
 
-### 3. Run Locally
+### 3. Externalized Configuration (`chatbot-config.json`)
 
-**Development (with hot reload):**
+Behavior and limits are read from `backend/chatbot-config.json` on server startup:
+
+```json
+{
+  "enabled": true,
+  "maxQuestions": 5,
+  "reminderAfterQuestion": 3,
+  "resetWindowHours": 3,
+  "idleTimeoutMinutes": 10,
+  "wakeBackendOnLoad": true,
+  "backendUrl": "https://krushnatkhawale-github-io.onrender.com"
+}
+```
+
+| Field | Effect in Backend |
+| :--- | :--- |
+| `enabled` | When `false`, `/api/chat` returns `503` (`Portfolio assistant is currently unavailable.`) |
+| `maxQuestions` | Maximum questions per session window (default `5`) |
+| `reminderAfterQuestion` | Question number after which `reminder` is included in `/api/chat` response (default `3`) |
+| `resetWindowHours` | Session quota reset window in hours (default `3`) |
+| `idleTimeoutMinutes` | Minutes of inactivity before the server sweep auto-finalizes unclosed sessions (default `10`) |
+
+> Note: Running `npm run sync-data` (or `npm run predeploy`) from `frontend/` automatically syncs `frontend/src/data/chatbotConfig.json` and portfolio JSON files into `backend/chatbot-config.json` and `backend/knowledge.json`. If you redeploy only `backend/` on Render, update `backend/chatbot-config.json` directly.
+
+### 4. Run Locally & Test
+
 ```bash
+# Development (with hot reload)
 npm run dev
-```
 
-**Production:**
-```bash
+# Production
 npm start
-```
 
-The server will run on `http://localhost:3001`
+# Unit tests for the two-part agent
+node --test agentService.test.js
+```
 
 ## API Endpoints
 
-### POST `/api/chat`
+### `POST /api/chat`
 
-Send a user message and get a chatbot response.
+Send a visitor message and receive a reply, remaining quota, optional reminder, and post-quota wrap-up.
 
 **Request:**
 ```json
 {
-  "message": "What projects have you built?",
-  "sessionId": "user_12345"
+  "message": "What does Krushnat work on at UBS?",
+  "sessionId": "user_1765219400_k9x2m"
 }
 ```
 
-**Response:**
+**Response (`200 OK`):**
 ```json
 {
-  "response": "I've built several projects including...",
-  "remaining": 4
+  "response": "At UBS, Krushnat works as an Associate Director...",
+  "remaining": 4,
+  "questionCount": 1,
+  "maxQuestions": 5,
+  "resetHours": 3
 }
 ```
+- After question `reminderAfterQuestion` (default `3`), includes `"reminder"`.
+- When `remaining === 0` (after question `5`), runs the two-part AI agent and includes `"visitorWrapUp"`.
+- Returns `429` if the visitor's session quota is already exhausted.
+- Returns `503` (`UPSTREAM_OVERLOADED` / `UPSTREAM_QUOTA`) when Gemini is overloaded or out of API quota, without counting the failed request against the visitor's limit.
 
-**Rate Limits:**
-- 5 questions per session per 24 hours
-- Returns 429 status if limit exceeded
+### `POST /api/session/contact`
 
-### GET `/health`
+Saves optional visitor contact details (`name`, `contact`, `note`) linked to `sessionId` (plus `transcriptFallback` if available) without consuming a question, and triggers session insight upsert in MongoDB.
 
-Health check endpoint.
+### `POST /api/session/finalize`
 
-**Response:**
-```json
-{
-  "status": "OK",
-  "message": "Chatbot backend is running"
-}
-```
+Accepts `{ sessionId, reason, transcriptFallback }` (`reason`: `page_exit`, `idle_timeout`, `quota_exceeded`, or `contact_submitted`) and triggers background analysis + MongoDB persistence (`202 Accepted`).
 
-## Deployment to Render
+### Admin Endpoints (`x-admin-key` or `Authorization: Bearer <ADMIN_KEY>`)
 
-### 1. Create Render Account
+- `GET /api/insights` — Lists stored `session_insights` sorted newest first (supports `?intent=` and `?leadScore=`)
+- `GET /api/logs` — Lists `RequestLog` entries
+- `GET /api/error-logs` — Lists `ErrorLog` entries
 
-Go to https://render.com and sign up (free tier available)
+### `GET /health`
 
-### 2. Deploy Backend
-
-1. Fork this repository to GitHub
-2. Go to https://render.com/dashboard
-3. Click "New +" → "Web Service"
-4. Connect your GitHub repository
-5. Configure:
-   - **Name:** `portfolio-chatbot-backend`
-   - **Environment:** `Node`
-   - **Build Command:** `npm install`
-   - **Start Command:** `npm start`
-   - **Instance Type:** `Free`
-
-### 3. Add Environment Variables
-
-In Render dashboard:
-1. Go to Environment → Environment Variables
-2. Add: `GOOGLE_GEMINI_API_KEY` = your API key
-3. Add: `FRONTEND_URL` = `https://krushnatkhawale.github.io`
-4. Add: `NODE_ENV` = `production`
-
-### 4. Get Backend URL
-
-Once deployed, Render will provide a URL like:
-```
-https://portfolio-chatbot-backend.onrender.com
-```
-
-### 5. Update Frontend
-
-Update `.env` in the frontend (or set `REACT_APP_BACKEND_URL`):
-
-```
-REACT_APP_BACKEND_URL=https://portfolio-chatbot-backend.onrender.com
-```
+Lightweight health check endpoint used by the frontend on initial page load to wake Render's free-tier container.
 
 ## File Structure
 
-```
+```text
 backend/
-├── server.js           # Main Express server
-├── knowledge.json      # Portfolio data for chatbot
-├── package.json        # Dependencies
-├── .env.example        # Environment variables template
-├── .gitignore         # Git ignore rules
-└── README.md          # This file
+├── server.js            # Express server, rate limiter, endpoints & idle sweep
+├── agentService.js      # Two-part post-quota / session-end Gemini agent
+├── agentService.test.js # Unit tests for agent parsing, normalization & fallback
+├── logService.js        # MongoDB schemas (RequestLog, ErrorLog, SessionInsight)
+├── chatbot-config.json  # Externalized chatbot quota, toggle & timeout config
+├── knowledge.json       # Portfolio knowledge base
+├── update-knowledge.js  # Syncs frontend data & chatbotConfig.json into backend/
+├── render.yaml          # Render deployment config
+├── .env.example         # Environment variable template
+└── README.md
 ```
-
-## How It Works
-
-1. **Frontend** sends user message + session ID from `src/components/Chatbot.js`
-2. **Backend** receives request and checks rate limit
-3. **Google Gemini API** generates response using portfolio knowledge base
-4. **Backend** returns response with remaining questions
-5. **Frontend** displays message in chat window
-
-## Troubleshooting
-
-**"API Key Error"**
-- Make sure `GOOGLE_GEMINI_API_KEY` is set in `.env`
-- Get free key from https://makersuite.google.com/app/apikey
-
-**"CORS Error"**
-- Make sure `FRONTEND_URL` is added to CORS origins in `server.js`
-- Or add your frontend domain to the CORS whitelist
-
-**"Rate Limit: Too Many Requests"**
-- Users can ask 5 questions per 24 hours
-- Limit resets automatically after 24 hours
-
-## Cost
-
-- **Google Gemini API:** Free tier available (60 requests/minute, 1500/day)
-- **Render Hosting:** $0/month (free tier with cold starts) to $5+/month (faster)
 
 ## License
 

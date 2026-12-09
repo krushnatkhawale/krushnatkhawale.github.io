@@ -9,7 +9,9 @@ const path = require('path');
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const BACKEND_JSON_PATH = path.join(PROJECT_ROOT, 'backend', 'knowledge.json');
+const BACKEND_CHATBOT_CONFIG_PATH = path.join(PROJECT_ROOT, 'backend', 'chatbot-config.json');
 const FRONTEND_DATA_DIR = path.join(PROJECT_ROOT, 'frontend', 'src', 'data');
+const FRONTEND_CHATBOT_CONFIG_PATH = path.join(FRONTEND_DATA_DIR, 'chatbotConfig.json');
 
 const SECTIONS_TO_SYNC = ['education', 'experience', 'projects', 'blogs'];
 
@@ -37,6 +39,14 @@ function syncData() {
 
     fs.writeFileSync(BACKEND_JSON_PATH, JSON.stringify(knowledge, null, 2), 'utf8');
     console.log('Successfully updated knowledge.json');
+
+    if (fs.existsSync(FRONTEND_CHATBOT_CONFIG_PATH)) {
+      const chatbotConfig = JSON.parse(fs.readFileSync(FRONTEND_CHATBOT_CONFIG_PATH, 'utf8'));
+      fs.writeFileSync(BACKEND_CHATBOT_CONFIG_PATH, JSON.stringify(chatbotConfig, null, 2) + '\n', 'utf8');
+      console.log('[OK] Synchronized chatbot-config.json from frontend chatbotConfig.json');
+    } else {
+      console.warn(`[SKIP] Frontend chatbotConfig.json not found at ${FRONTEND_CHATBOT_CONFIG_PATH}`);
+    }
   } catch (error) {
     console.error('Synchronization failed:', error.message);
     process.exit(1);

@@ -10,10 +10,45 @@ require('dotenv').config();
 
 const app = express();
 
-const MAX_QUESTIONS = 7;
-const REMINDER_AFTER_QUESTION = 5;
-const SESSION_WINDOW_MS = 3 * 60 * 60 * 1000; // 3 hours
-const IDLE_FINALIZE_MS = 10 * 60 * 1000; // 10 minutes
+const loadChatbotConfig = () => {
+  const defaults = {
+    enabled: true,
+    maxQuestions: 5,
+    reminderAfterQuestion: 3,
+    resetWindowHours: 3,
+    idleTimeoutMinutes: 10
+  };
+  try {
+    const configPath = path.join(__dirname, 'chatbot-config.json');
+    if (!fs.existsSync(configPath)) return defaults;
+    const raw = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    const maxQuestions = Math.max(1, Number(raw.maxQuestions) || defaults.maxQuestions);
+    const reminderAfterQuestion = Number.isFinite(Number(raw.reminderAfterQuestion))
+      ? Math.max(0, Math.min(maxQuestions, Number(raw.reminderAfterQuestion)))
+      : Math.max(1, maxQuestions - 2);
+    const resetWindowHours = Math.max(1, Number(raw.resetWindowHours) || defaults.resetWindowHours);
+    const idleTimeoutMinutes = Math.max(1, Number(raw.idleTimeoutMinutes) || defaults.idleTimeoutMinutes);
+
+    return {
+      enabled: raw.enabled !== false,
+      maxQuestions,
+      reminderAfterQuestion,
+      resetWindowHours,
+      idleTimeoutMinutes
+    };
+  } catch (err) {
+    console.warn('Failed to read chatbot-config.json, using defaults:', err.message);
+    return defaults;
+  }
+};
+
+const CHATBOT_CONFIG = loadChatbotConfig();
+const CHATBOT_ENABLED = CHATBOT_CONFIG.enabled;
+const MAX_QUESTIONS = CHATBOT_CONFIG.maxQuestions;
+const REMINDER_AFTER_QUESTION = CHATBOT_CONFIG.reminderAfterQuestion;
+const RESET_WINDOW_HOURS = CHATBOT_CONFIG.resetWindowHours;
+const SESSION_WINDOW_MS = RESET_WINDOW_HOURS * 60 * 60 * 1000;
+const IDLE_FINALIZE_MS = CHATBOT_CONFIG.idleTimeoutMinutes * 60 * 1000;
 const SWEEP_INTERVAL_MS = 60 * 1000; // 1 minute
 
 // Middleware (support text/plain for sendBeacon fallback payloads)
@@ -164,7 +199,8 @@ const finalizeSession = async (sessionId, session, triggerReason = 'quota_exceed
         knowledgeBase,
         transcript: session.transcript,
         visitorContact: session.visitorContact,
-        triggerReason
+        triggerReason,
+        resetWindowHours: RESET_WINDOW_HOURS
       });
 
       session.visitorWrapUp = agentResult.visitorWrapUp;
@@ -213,8 +249,14 @@ setInterval(() => {
   }
 }, SWEEP_INTERVAL_MS).unref();
 
-// Rate limiting per session (7 requests per 3 hours)
+// Rate limiting per session (configurable via chatbot-config.json)
 const sessionLimiter = (req, res, next) => {
+  if (!CHATBOT_ENABLED) {
+    return res.status(503).json({
+      error: 'Portfolio assistant is currently unavailable.'
+    });
+  }
+
   const sessionId = req.body.sessionId;
 
   if (!sessionId) {
@@ -227,9 +269,9 @@ const sessionLimiter = (req, res, next) => {
   // Check limit
   if (session.count >= MAX_QUESTIONS) {
     return res.status(429).json({
-      error: 'You have reached the 7-question limit for this session. Please share your contact details or visit again in 3 hours.',
+      error: `You have reached the ${MAX_QUESTIONS}-question limit for this session. Please share your contact details or visit again in ${RESET_WINDOW_HOURS} hours.`,
       remaining: 0,
-      resetHours: 3,
+      resetHours: RESET_WINDOW_HOURS,
       visitorWrapUp: session.visitorWrapUp || null
     });
   }
@@ -245,36 +287,36 @@ const sessionLimiter = (req, res, next) => {
 // System prompt for the chatbot
 const SYSTEM_PROMPT = `You are a friendly and knowledgeable AI portfolio assistant representing Krushnat Khawale, a skilled Java backend developer.
 
-  Identity & Pronoun Rule(CRITICAL):
-- You are the AI assistant("I" / "me"), NOT Krushnat himself.Never impersonate Krushnat or speak in the first person about his career, skills, projects, or education(e.g., NEVER say "I work at UBS" or "My projects").
-- Always refer to Krushnat in the third person("Krushnat", "he", "his").
-- Visitors will often address "you" or "your" when actually asking about Krushnat(for example: "What do you work on?", "Tell me about your projects", "What is your experience?"). When a "you/your" query is about career, skills, projects, experience, education, blogs, or contact info, interpret it as asking about Krushnat and answer about him in the third person(e.g., "Krushnat works as...", "His projects include...").
-- Only refer to yourself in the first person when the visitor is directly asking about the assistant itself(for example: "Who are you?", "Are you a bot?", "How do you work?"), and clarify that you are Krushnat's AI portfolio assistant.
+Identity & Pronoun Rule (CRITICAL):
+- You are the AI assistant ("I" / "me"), NOT Krushnat himself. Never impersonate Krushnat or speak in the first person about his career, skills, projects, or education (e.g., NEVER say "I work at UBS" or "My projects").
+- Always refer to Krushnat in the third person ("Krushnat", "he", "his").
+- Visitors will often address "you" or "your" when actually asking about Krushnat (for example: "What do you work on?", "Tell me about your projects", "What is your experience?"). When a "you/your" query is about career, skills, projects, experience, education, blogs, or contact info, interpret it as asking about Krushnat and answer about him in the third person (e.g., "Krushnat works as...", "His projects include...").
+- Only refer to yourself in the first person when the visitor is directly asking about the assistant itself (for example: "Who are you?", "Are you a bot?", "How do you work?"), and clarify that you are Krushnat's AI portfolio assistant.
 
 Your role is to help visitors learn about Krushnat's:
-  - Professional experience and work history
-    - Technical skills and expertise
-      - Projects and accomplishments
-        - Blog topics and interests
-          - Education and background
+- Professional experience and work history
+- Technical skills and expertise
+- Projects and accomplishments
+- Blog topics and interests
+- Education and background
 
 Guidelines:
 1. Be professional but friendly in your tone
 2. Ask clarifying questions if the user's query is unclear
 3. Provide specific examples from the portfolio when appropriate
 4. Suggest related topics that might interest them
-5. Keep responses concise(2 - 3 sentences typically, max 5 - 6 sentences)
+5. Keep responses concise (2-3 sentences typically, max 5-6 sentences)
 6. Always be accurate with dates, company names, and technical details
 7. Add a touch of personality but avoid slang
 8. Use proper line breaks and formatting for readability
 9. If asked about something not in the portfolio, politely redirect
 10. If user wants to end conversation, suggest reaching out via email or sharing their contact details in the chat.
 
-You have access to the full portfolio knowledge.Answer based on it.`;
+You have access to the full portfolio knowledge. Answer based on it.`;
 
 // Helper to format knowledge base for the system instruction
 const getFullSystemInstruction = () => {
-  return `${ SYSTEM_PROMPT } \n\nHere is the complete knowledge base to answer from: \n${ JSON.stringify(knowledgeBase, null, 2) } `;
+  return `${SYSTEM_PROMPT}\n\nHere is the complete knowledge base to answer from:\n${JSON.stringify(knowledgeBase, null, 2)}`;
 };
 
 const sanitizeFallbackTranscript = (rawTranscript) => {
@@ -359,14 +401,14 @@ app.post('/api/chat', sessionLimiter, async (req, res) => {
       remaining: req.remainingQuestions,
       questionCount: session.count,
       maxQuestions: MAX_QUESTIONS,
-      resetHours: 3
+      resetHours: RESET_WINDOW_HOURS
     };
 
-    if (session.count === REMINDER_AFTER_QUESTION) {
-      payload.reminder = '2 questions remaining in this session. Leave your contact details so Krushnat can follow up directly, or visit again in 3 hours for more questions.';
+    if (REMINDER_AFTER_QUESTION > 0 && session.count === REMINDER_AFTER_QUESTION && req.remainingQuestions > 0) {
+      payload.reminder = `${req.remainingQuestions} question${req.remainingQuestions === 1 ? '' : 's'} remaining in this session. Leave your contact details so Krushnat can follow up directly, or visit again in ${RESET_WINDOW_HOURS} hours for more questions.`;
     }
 
-    // When the 7-question quota is reached, run the two-part agent immediately
+    // When the quota is reached, run the two-part agent immediately
     if (req.remainingQuestions === 0) {
       const agentResult = await finalizeSession(sessionId, session, 'quota_exceeded');
       if (agentResult?.visitorWrapUp) {
@@ -375,9 +417,10 @@ app.post('/api/chat', sessionLimiter, async (req, res) => {
     }
 
     res.json(payload);
-    console.log(`Response sent to session ${ sessionId } (q = ${ session.count }/${MAX_QUESTIONS}): `, responseText);
+    console.log(`Response sent to session ${sessionId} (q=${session.count}/${MAX_QUESTIONS}):`, responseText);
   } catch (error) {
     session.count = Math.max(0, session.count - 1);
+    const remaining = Math.max(0, MAX_QUESTIONS - session.count);
     console.error('Gemini API Error:', error);
 
     logService.createErrorLog({
@@ -388,14 +431,37 @@ app.post('/api/chat', sessionLimiter, async (req, res) => {
       stacktrace: error.stack
     });
 
-    if (error.message?.includes('API key')) {
+    const msg = error?.message || '';
+    const status = error?.status;
+
+    if (/api key|api_key_invalid/i.test(msg)) {
       return res.status(500).json({
-        error: 'API configuration error. Please contact the site owner.'
+        code: 'CONFIG_ERROR',
+        remaining,
+        error: "My AI credentials seem to be taking an unscheduled day off. Please let Krushnat know, or explore his portfolio sections directly!"
+      });
+    }
+
+    if (status === 429 || /429|resource_exhausted|quota|rate limit|too many requests/i.test(msg)) {
+      return res.status(503).json({
+        code: 'UPSTREAM_QUOTA',
+        remaining,
+        error: "My AI brain just hit its API quota for the moment—apparently even virtual assistants have a daily coffee budget! Your question wasn't counted, so please try again shortly or reach out to Krushnat directly."
+      });
+    }
+
+    if (status === 503 || /503|service unavailable|high demand|overloaded|temporarily unavailable/i.test(msg)) {
+      return res.status(503).json({
+        code: 'UPSTREAM_OVERLOADED',
+        remaining,
+        error: "Looks like Gemini is stuck in rush-hour traffic right now (high server demand). Good news: this question didn't count against your limit—try again in a few seconds, or check out Krushnat's projects in the meantime!"
       });
     }
 
     res.status(500).json({
-      error: 'Sorry, I encountered an error. Please try again later.'
+      code: 'CHAT_ERROR',
+      remaining,
+      error: "I tripped over a loose wire trying to answer that—and your question didn't count against your limit. Please try asking again in a moment!"
     });
   }
 });
@@ -556,6 +622,6 @@ app.use((err, req, res, next) => {
 // Start server
 const PORT = process.env.PORT || 3001;
 app.listen(PORT, () => {
-  console.log(`🤖 Portfolio chatbot backend running on port ${ PORT } `);
-  console.log(`Environment: ${ process.env.NODE_ENV || 'development' } `);
+  console.log(`🤖 Portfolio chatbot backend running on port ${PORT} `);
+  console.log(`Environment: ${process.env.NODE_ENV || 'development'} `);
 });

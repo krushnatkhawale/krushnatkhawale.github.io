@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "maxQuestions": 5,
+  "reminderAfterQuestion": 3,
+  "resetWindowHours": 3,
+  "idleTimeoutMinutes": 10,
+  "wakeBackendOnLoad": true,
+  "backendUrl": "https://krushnatkhawale-github-io.onrender.com"
+}
