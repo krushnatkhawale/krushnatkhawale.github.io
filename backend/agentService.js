@@ -39,7 +39,7 @@ function parseJsonResponse(rawText) {
 /**
  * Build a deterministic fallback response if Gemini is unavailable or returns invalid JSON.
  */
-function buildFallbackResult({ transcript, visitorContact }) {
+function buildFallbackResult({ transcript, visitorContact, resetWindowHours = 3 }) {
   const questionCount = transcript.length;
   const firstTopics = transcript
     .map((item) => item.question)
@@ -64,8 +64,8 @@ function buildFallbackResult({ transcript, visitorContact }) {
         }
       ],
       closingNote: hasContact
-        ? 'Krushnat has your contact details and will follow up soon. You can also revisit in 3 hours for a fresh set of questions.'
-        : 'Leave your contact details below so Krushnat can follow up directly, or visit again in 3 hours for more questions.'
+        ? `Krushnat has your contact details and will follow up soon. You can also revisit in ${resetWindowHours} hours for a fresh set of questions.`
+        : `Leave your contact details below so Krushnat can follow up directly, or visit again in ${resetWindowHours} hours for more questions.`
     },
     ownerAnalysis: {
       visitorIntent: hasContact ? 'recruiter' : 'casual',
@@ -146,16 +146,15 @@ function normalizeAgentOutput(parsed, fallback) {
 /**
  * Run the two-part post-quota / session-end AI agent over the captured Q&A transcript.
  */
-async function runTwoPartAgent({ genAI, knowledgeBase, transcript, visitorContact, triggerReason }) {
+async function runTwoPartAgent({ llmClient, knowledgeBase, transcript, visitorContact, triggerReason, resetWindowHours = 3 }) {
   const safeTranscript = Array.isArray(transcript) ? transcript : [];
-  const fallback = buildFallbackResult({ transcript: safeTranscript, visitorContact });
+  const fallback = buildFallbackResult({ transcript: safeTranscript, visitorContact, resetWindowHours });
 
   if (safeTranscript.length === 0) {
     return fallback;
   }
 
   try {
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash-lite' });
 
     const formattedTranscript = safeTranscript
       .map((item, idx) => `Q${item.qNumber || idx + 1}: ${item.question}\nA${item.qNumber || idx + 1}: ${item.answer}`)
@@ -185,7 +184,7 @@ Output requirements:
 1. "visitorWrapUp": Concise, warm, professional closing message for the visitor.
    - "summary": 1-2 short sentences synthesizing what they explored.
    - "highlights": 1 to 2 relevant recommendations from Krushnat's portfolio. Use "#about", "#projects", "#blogs", "#contact", or an exact URL from the blogs/projects above for "targetUrl".
-   - "closingNote": Short 1-sentence recommendation. ${visitorContact?.contact ? 'Confirm Krushnat received their contact details and mention they can return in 3 hours for more questions.' : 'Recommend leaving their contact details so Krushnat can get back to them, or returning in 3 hours for more questions.'}
+   - "closingNote": Short 1-sentence recommendation. ${visitorContact?.contact ? `Confirm Krushnat received their contact details and mention they can return in ${resetWindowHours} hours for more questions.` : `Recommend leaving their contact details so Krushnat can get back to them, or returning in ${resetWindowHours} hours for more questions.`}
 2. "ownerAnalysis": Structured intelligence report for Krushnat to store in MongoDB.
    - "visitorIntent": one of "recruiter", "hiring_manager", "developer", "client", "casual", "noise".
    - "leadScore": one of "high", "medium", "low".
@@ -213,15 +212,12 @@ Return strict JSON only, with no markdown fences or commentary:
   }
 }`;
 
-    const result = await model.generateContent({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: {
-        maxOutputTokens: 650,
-        temperature: 0.3
-      }
+    const rawText = await llmClient.createChatCompletion({
+      messages: [{ role: 'user', content: prompt }],
+      maxTokens: 650,
+      temperature: 0.3
     });
 
-    const rawText = result?.response?.text?.();
     const parsed = parseJsonResponse(rawText);
     return normalizeAgentOutput(parsed, fallback);
   } catch (error) {

@@ -2,23 +2,11 @@ import React, { useState, useEffect, useRef, useCallback, useId } from 'react';
 import { FaTimes, FaComments, FaExpandAlt, FaCompressAlt, FaEnvelope } from 'react-icons/fa';
 import ReactGA from 'react-ga4';
 import { scheduleSessionFinalizeBeacon } from '../utils/sessionBeacon';
+import { chatbotConfig, getBackendUrl, normalizeChatbotConfig } from '../utils/chatbotConfig';
 import '../styles/Chatbot.css';
 
-const MAX_QUESTIONS = 7;
-const RESET_WINDOW_MS = 3 * 60 * 60 * 1000; // 3 hours
-const IDLE_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes
 const SESSION_STORAGE_KEY = 'chatbot_session_id';
 const STATE_STORAGE_KEY = 'chatbot_session_state';
-
-const DEFAULT_WELCOME_MESSAGE = {
-  id: 'welcome',
-  text: "Hi! 👋 I'm Krushnat's portfolio assistant. Ask me about his projects, experience, skills, or blogs. You have 7 questions per 3 hours.",
-  sender: 'bot'
-};
-
-function getBackendUrl() {
-  return process.env.REACT_APP_BACKEND_URL || 'https://krushnatkhawale-github-io.onrender.com';
-}
 
 function isValidContactValue(value) {
   const trimmed = value.trim();
@@ -28,14 +16,27 @@ function isValidContactValue(value) {
   return emailPattern.test(trimmed) || linkedinPattern.test(trimmed);
 }
 
-function Chatbot({ isDarkMode }) {
+function Chatbot({ isDarkMode, config }) {
+  const resolvedConfig = config ? normalizeChatbotConfig(config) : chatbotConfig;
+  const maxQuestions = resolvedConfig.maxQuestions;
+  const resetWindowHours = resolvedConfig.resetWindowHours;
+  const resetWindowMs = resetWindowHours * 60 * 60 * 1000;
+  const idleTimeoutMs = resolvedConfig.idleTimeoutMinutes * 60 * 1000;
+  const backendUrl = getBackendUrl(resolvedConfig);
+
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isOpening, setIsOpening] = useState(false);
-  const [messages, setMessages] = useState([DEFAULT_WELCOME_MESSAGE]);
+  const [messages, setMessages] = useState([
+    {
+      id: 'welcome',
+      text: `Hi! 👋 I'm Krushnat's portfolio assistant. Ask me about his projects, experience, skills, or blogs. You have ${maxQuestions} questions per ${resetWindowHours} hours.`,
+      sender: 'bot'
+    }
+  ]);
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [questionsRemaining, setQuestionsRemaining] = useState(MAX_QUESTIONS);
+  const [questionsRemaining, setQuestionsRemaining] = useState(maxQuestions);
   const [sessionId, setSessionId] = useState(null);
   const [transcript, setTranscript] = useState([]);
   const [showContactForm, setShowContactForm] = useState(false);
@@ -66,8 +67,10 @@ function Chatbot({ isDarkMode }) {
     return () => window.clearTimeout(timer);
   }, [isOpening]);
 
-  // Initialize session ID and restore active 3-hour window state if present
+  // Initialize session ID and restore active window state if present
   useEffect(() => {
+    if (!resolvedConfig.enabled) return;
+
     const now = Date.now();
     let id = localStorage.getItem(SESSION_STORAGE_KEY);
     let savedState = null;
@@ -81,7 +84,8 @@ function Chatbot({ isDarkMode }) {
       savedState = null;
     }
 
-    if (!id || !savedState || !savedState.resetAt || now > savedState.resetAt) {
+    const configChanged = savedState && savedState.maxQuestions !== maxQuestions;
+    if (!id || !savedState || !savedState.resetAt || now > savedState.resetAt || configChanged) {
       if (!id) {
         id = 'user_' + now + '_' + Math.random().toString(36).slice(2, 11);
         localStorage.setItem(SESSION_STORAGE_KEY, id);
@@ -90,19 +94,21 @@ function Chatbot({ isDarkMode }) {
         STATE_STORAGE_KEY,
         JSON.stringify({
           sessionId: id,
-          resetAt: now + RESET_WINDOW_MS,
-          questionsRemaining: MAX_QUESTIONS,
+          maxQuestions,
+          resetAt: now + resetWindowMs,
+          questionsRemaining: maxQuestions,
           contactSubmitted: false,
           transcript: []
         })
       );
       setSessionId(id);
+      setQuestionsRemaining(maxQuestions);
       return;
     }
 
     setSessionId(id);
     if (typeof savedState.questionsRemaining === 'number') {
-      setQuestionsRemaining(Math.max(0, Math.min(MAX_QUESTIONS, savedState.questionsRemaining)));
+      setQuestionsRemaining(Math.max(0, Math.min(maxQuestions, savedState.questionsRemaining)));
     }
     if (savedState.contactSubmitted) {
       setContactSubmitted(true);
@@ -110,22 +116,23 @@ function Chatbot({ isDarkMode }) {
     if (Array.isArray(savedState.transcript) && savedState.transcript.length > 0) {
       setTranscript(savedState.transcript);
     }
-  }, []);
+  }, [resolvedConfig.enabled, maxQuestions, resetWindowMs]);
 
   // Sync session state to localStorage
   useEffect(() => {
-    if (!sessionId) return;
+    if (!resolvedConfig.enabled || !sessionId) return;
     try {
       const raw = localStorage.getItem(STATE_STORAGE_KEY);
       const existing = raw ? JSON.parse(raw) : null;
       const resetAt = existing?.resetAt && existing.resetAt > Date.now()
         ? existing.resetAt
-        : Date.now() + RESET_WINDOW_MS;
+        : Date.now() + resetWindowMs;
 
       localStorage.setItem(
         STATE_STORAGE_KEY,
         JSON.stringify({
           sessionId,
+          maxQuestions,
           resetAt,
           questionsRemaining,
           contactSubmitted,
@@ -135,10 +142,11 @@ function Chatbot({ isDarkMode }) {
     } catch (_) {
       // Ignore storage quota errors
     }
-  }, [sessionId, questionsRemaining, contactSubmitted, transcript]);
+  }, [resolvedConfig.enabled, sessionId, maxQuestions, resetWindowMs, questionsRemaining, contactSubmitted, transcript]);
 
   // Track chat window open/close and virtual pageview
   useEffect(() => {
+    if (!resolvedConfig.enabled) return;
     if (isFirstRender.current) {
       isFirstRender.current = false;
       return;
@@ -163,14 +171,15 @@ function Chatbot({ isDarkMode }) {
         label: 'Portfolio Assistant'
       });
     }
-  }, [isOpen]);
+  }, [isOpen, resolvedConfig.enabled]);
 
   // Scroll smoothly to bottom as messages or inline cards appear
   useEffect(() => {
+    if (!resolvedConfig.enabled) return;
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, showContactForm, isLoading]);
+  }, [messages, showContactForm, isLoading, resolvedConfig.enabled]);
 
-  // Schedule unload beacon + 10-minute idle timer whenever unfinalized Q&As exist
+  // Schedule unload beacon + idle timer whenever unfinalized Q&As exist
   const triggerIdleFinalize = useCallback(async (currentSessionId, currentTranscript) => {
     if (!currentSessionId || currentTranscript.length === 0) return;
     const finalizeKey = `${currentSessionId}:${currentTranscript.length}:${contactSubmitted}`;
@@ -183,7 +192,7 @@ function Chatbot({ isDarkMode }) {
     }
 
     try {
-      await fetch(`${getBackendUrl()}/api/session/finalize`, {
+      await fetch(`${backendUrl}/api/session/finalize`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -195,10 +204,10 @@ function Chatbot({ isDarkMode }) {
     } catch (_) {
       // Ignore background network failure
     }
-  }, [contactSubmitted]);
+  }, [backendUrl, contactSubmitted]);
 
   useEffect(() => {
-    if (!sessionId || transcript.length === 0) return undefined;
+    if (!resolvedConfig.enabled || !sessionId || transcript.length === 0) return undefined;
 
     const finalizeKey = `${sessionId}:${transcript.length}:${contactSubmitted}`;
     if (questionsRemaining <= 0) {
@@ -216,25 +225,25 @@ function Chatbot({ isDarkMode }) {
     }
 
     beaconControllerRef.current = scheduleSessionFinalizeBeacon({
-      url: `${getBackendUrl()}/api/session/finalize`,
+      url: `${backendUrl}/api/session/finalize`,
       payload: {
         sessionId,
         reason: 'page_exit',
         transcriptFallback: transcript
       },
       previousController: beaconControllerRef.current,
-      activateAfterMs: IDLE_TIMEOUT_MS + 5000
+      activateAfterMs: idleTimeoutMs + 5000
     });
 
     clearTimeout(idleTimerRef.current);
     idleTimerRef.current = window.setTimeout(() => {
       triggerIdleFinalize(sessionId, transcript);
-    }, IDLE_TIMEOUT_MS);
+    }, idleTimeoutMs);
 
     return () => {
       clearTimeout(idleTimerRef.current);
     };
-  }, [sessionId, transcript, questionsRemaining, contactSubmitted, triggerIdleFinalize]);
+  }, [resolvedConfig.enabled, backendUrl, sessionId, transcript, questionsRemaining, contactSubmitted, idleTimeoutMs, triggerIdleFinalize]);
 
   useEffect(() => {
     return () => {
@@ -244,6 +253,10 @@ function Chatbot({ isDarkMode }) {
       clearTimeout(idleTimerRef.current);
     };
   }, []);
+
+  if (!resolvedConfig.enabled) {
+    return null;
+  }
 
   const handleHighlightClick = (targetUrl) => {
     if (!targetUrl) return;
@@ -289,7 +302,7 @@ function Chatbot({ isDarkMode }) {
     setIsLoading(true);
 
     try {
-      const response = await fetch(`${getBackendUrl()}/api/chat`, {
+      const response = await fetch(`${backendUrl}/api/chat`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -334,7 +347,8 @@ function Chatbot({ isDarkMode }) {
           appended.push({
             id: `notice-${Date.now()}`,
             sender: 'notice',
-            text: data.reminder
+            text: data.reminder,
+            remainingAtNotice: nextRemaining
           });
         }
 
@@ -355,12 +369,16 @@ function Chatbot({ isDarkMode }) {
           label: data.error || 'Backend Error'
         });
 
-        if (response.status === 429) {
+        if (typeof data.remaining === 'number') {
+          setQuestionsRemaining(Math.max(0, Math.min(maxQuestions, data.remaining)));
+        }
+
+        if (response.status === 429 && data.code !== 'UPSTREAM_QUOTA') {
           setQuestionsRemaining(0);
           const appended = [
             {
               id: `err-${Date.now()}`,
-              text: data.error || 'Question limit reached. Please revisit in 3 hours.',
+              text: data.error || `Question limit reached. Please revisit in ${resetWindowHours} hours.`,
               sender: 'bot'
             }
           ];
@@ -451,7 +469,7 @@ function Chatbot({ isDarkMode }) {
 
     setIsSavingContact(true);
     try {
-      const response = await fetch(`${getBackendUrl()}/api/session/contact`, {
+      const response = await fetch(`${backendUrl}/api/session/contact`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -512,8 +530,8 @@ function Chatbot({ isDarkMode }) {
           <div className={`chatbot-header ${isOpening ? 'is-opening' : ''} ${isLoading ? 'is-loading' : ''}`}>
             <div className="chatbot-header-title">
               <h3>Portfolio Assistant</h3>
-              <span className="chatbot-quota-pill" title="Resets every 3 hours">
-                {questionsRemaining}/{MAX_QUESTIONS} left
+              <span className="chatbot-quota-pill" title={`Resets every ${resetWindowHours} hours`}>
+                {questionsRemaining}/{maxQuestions} left
               </span>
             </div>
             <div className="chatbot-header-actions">
@@ -540,9 +558,12 @@ function Chatbot({ isDarkMode }) {
           <div className="chatbot-messages" aria-live="polite">
             {messages.map(msg => {
               if (msg.sender === 'notice') {
+                const countAtNotice = typeof msg.remainingAtNotice === 'number' ? msg.remainingAtNotice : 2;
                 return (
                   <div key={msg.id} className="chatbot-card chatbot-notice-card">
-                    <div className="chatbot-card-eyebrow">2 questions remaining</div>
+                    <div className="chatbot-card-eyebrow">
+                      {countAtNotice} question{countAtNotice === 1 ? '' : 's'} remaining
+                    </div>
                     <p className="chatbot-card-text">{msg.text}</p>
                     {!contactSubmitted && (
                       <div className="chatbot-card-actions">
@@ -562,7 +583,9 @@ function Chatbot({ isDarkMode }) {
               if (msg.sender === 'wrapup' && msg.wrapUp) {
                 return (
                   <div key={msg.id} className="chatbot-card chatbot-wrapup-card">
-                    <div className="chatbot-card-eyebrow">Session Summary · Limit Reached (7/7)</div>
+                    <div className="chatbot-card-eyebrow">
+                      Session Summary · Limit Reached ({maxQuestions}/{maxQuestions})
+                    </div>
                     <p className="chatbot-card-text">{msg.wrapUp.summary}</p>
                     {Array.isArray(msg.wrapUp.highlights) && msg.wrapUp.highlights.length > 0 && (
                       <div className="wrapup-highlights">
@@ -697,9 +720,9 @@ function Chatbot({ isDarkMode }) {
             <div className="questions-counter-row">
               <div className="questions-counter">
                 Questions remaining: <span>{questionsRemaining}</span>
-                <span className="reset-window-note"> · resets every 3h</span>
+                <span className="reset-window-note"> · resets every {resetWindowHours}h</span>
               </div>
-              {!contactSubmitted && !showContactForm && transcript.length > 0 && (
+              {!contactSubmitted && !showContactForm && (transcript.length > 0 || messages.length > 1) && (
                 <button
                   type="button"
                   className="inline-contact-trigger"
@@ -721,7 +744,7 @@ function Chatbot({ isDarkMode }) {
                 placeholder={
                   questionsRemaining > 0
                     ? 'Ask me anything...'
-                    : '7-question limit reached. Share contact details or revisit in 3 hours!'
+                    : `${maxQuestions}-question limit reached. Share contact details or revisit in ${resetWindowHours} hours!`
                 }
                 disabled={questionsRemaining <= 0 || isLoading}
                 rows="2"

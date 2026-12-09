@@ -11,6 +11,7 @@ import Contact from './components/Contact';
 import Footer from './components/Footer';
 import About from './components/About';
 import Chatbot from './components/Chatbot';
+import { chatbotConfig, wakeBackendOnInitialLoad } from './utils/chatbotConfig';
 import WorkInProgress from './components/WorkInProgress';
 import PageNotFound from './components/PageNotFound';
 
@@ -85,6 +86,10 @@ function App() {
   const isDarkMode = THEMES[theme];
 
   useEffect(() => {
+    wakeBackendOnInitialLoad();
+  }, []);
+
+  useEffect(() => {
     document.documentElement.dataset.theme = theme;
     if (isDarkMode) {
       document.body.classList.add('dark-mode');
@@ -103,7 +108,7 @@ function App() {
           isDarkMode={isDarkMode}
           changeTheme={setTheme}
         />
-        <Chatbot isDarkMode={isDarkMode} />
+        {chatbotConfig.enabled && <Chatbot isDarkMode={isDarkMode} />}
       </div>
     </Router>
   );

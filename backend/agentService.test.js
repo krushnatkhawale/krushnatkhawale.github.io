@@ -57,40 +57,34 @@ test('normalizeAgentOutput clamps confidence and falls back on invalid enum valu
   assert.equal(normalized.visitorWrapUp.highlights[0].targetUrl, '#about');
 });
 
-test('runTwoPartAgent parses structured two-part Gemini output', async () => {
-  const mockGenAI = {
-    getGenerativeModel: () => ({
-      generateContent: async () => ({
-        response: {
-          text: () => JSON.stringify({
-            visitorWrapUp: {
-              summary: 'You explored Krushnat’s Spring Boot and UBS experience.',
-              highlights: [
-                {
-                  title: 'UBS & Capgemini Experience',
-                  reason: 'Matches your microservices and batch questions.',
-                  targetUrl: '#about'
-                }
-              ],
-              closingNote: 'Leave your contact details or return in 3 hours.'
-            },
-            ownerAnalysis: {
-              visitorIntent: 'hiring_manager',
-              leadScore: 'high',
-              confidence: 0.91,
-              executiveSummary: 'Asked deep questions on Spring Batch and Azure deployments.',
-              keyTopics: ['Spring Batch', 'Azure', 'UBS'],
-              knowledgeGaps: [],
-              suggestedReply: 'Thanks for checking out my backend architecture work!'
-            }
-          })
-        }
-      })
+test('runTwoPartAgent parses structured two-part LLM output', async () => {
+  const mockLlmClient = {
+    createChatCompletion: async () => JSON.stringify({
+      visitorWrapUp: {
+        summary: 'You explored Krushnat’s Spring Boot and UBS experience.',
+        highlights: [
+          {
+            title: 'UBS & Capgemini Experience',
+            reason: 'Matches your microservices and batch questions.',
+            targetUrl: '#about'
+          }
+        ],
+        closingNote: 'Leave your contact details or return in 3 hours.'
+      },
+      ownerAnalysis: {
+        visitorIntent: 'hiring_manager',
+        leadScore: 'high',
+        confidence: 0.91,
+        executiveSummary: 'Asked deep questions on Spring Batch and Azure deployments.',
+        keyTopics: ['Spring Batch', 'Azure', 'UBS'],
+        knowledgeGaps: [],
+        suggestedReply: 'Thanks for checking out my backend architecture work!'
+      }
     })
   };
 
   const result = await runTwoPartAgent({
-    genAI: mockGenAI,
+    llmClient: mockLlmClient,
     knowledgeBase: { portfolio: { experience: [], projects: [], blogs: [] } },
     transcript: [
       { qNumber: 1, question: 'What does Krushnat do at UBS?', answer: 'Associate Director working on SQL batch apps.' }
@@ -105,17 +99,15 @@ test('runTwoPartAgent parses structured two-part Gemini output', async () => {
   assert.match(result.visitorWrapUp.summary, /Spring Boot/);
 });
 
-test('runTwoPartAgent returns deterministic fallback when Gemini throws', async () => {
-  const failingGenAI = {
-    getGenerativeModel: () => ({
-      generateContent: async () => {
-        throw new Error('Quota exhausted');
-      }
-    })
+test('runTwoPartAgent returns deterministic fallback when LLM client throws', async () => {
+  const failingLlmClient = {
+    createChatCompletion: async () => {
+      throw new Error('Quota exhausted');
+    }
   };
 
   const result = await runTwoPartAgent({
-    genAI: failingGenAI,
+    llmClient: failingLlmClient,
     knowledgeBase: {},
     transcript: [
       { qNumber: 1, question: 'Tell me about Java projects', answer: 'Built Spring Boot apps.' }
