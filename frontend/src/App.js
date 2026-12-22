@@ -22,7 +22,6 @@ ReactGA.initialize(MEASUREMENT_ID);
 // Route titles for analytics and browser tab
 const ROUTE_TITLES = {
   '/': 'Krushnat Khavale | Portfolio',
-  '/projects': 'Projects | Krushnat Khavale',
   '/blogs': 'Blogs | Krushnat Khavale',
   '/contact': 'Contact | Krushnat Khavale',
   '/about': 'About | Krushnat Khavale',
@@ -62,7 +61,6 @@ function AppContent({ theme, isDarkMode, changeTheme }) {
       <main>
         <Routes>
           <Route path="/" element={<Home isDarkMode={isDarkMode} />} />
-          <Route path="/projects" element={<WorkInProgress isDarkMode={isDarkMode} />} />
           <Route path="/blogs" element={<Blogs isDarkMode={isDarkMode} />} />
           <Route path="/contact" element={<Contact isDarkMode={isDarkMode} />} />
           <Route path="/about" element={<About isDarkMode={isDarkMode} />} />

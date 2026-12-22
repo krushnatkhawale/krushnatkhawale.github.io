@@ -223,6 +223,11 @@
   transition: border-color 180ms ease;
 }
 
+.experience-item > div:last-child {
+  flex: 1;
+  min-width: 0;
+}
+
 .experience-item:last-child {
   border-bottom: 0;
   padding-bottom: 0;
@@ -286,6 +291,12 @@
   font-size: 11px;
   font-weight: 400;
   text-align: left;
+}
+
+.experience-time {
+  flex-shrink: 0;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .experience-desc {
@@ -359,5 +370,9 @@
     align-items: flex-start;
     flex-direction: column;
     gap: 2px;
+  }
+
+  .experience-time {
+    text-align: left;
   }
 }
