@@ -33,7 +33,7 @@ function Home({ isDarkMode, toggleDarkMode }) {
                   />
                 </a>
                 <h1 className="profile-name">Krushnat Khawale</h1>
-                <p className="profile-bio">Java backend Developer | TDD Enthusiast | Clean coder | Problem Solver | <Link to="/about">more..</Link></p>
+                <p className="profile-bio">Java Backend Developer | Spring AI | Developer Tools | Building RAG &amp; Blogging Automation | <Link to="/about">more..</Link></p>
 
                 <div className="profile-links">
                   <a
@@ -96,7 +96,11 @@ function Home({ isDarkMode, toggleDarkMode }) {
                 <div className="skills-list">
                   <div className="skill-item">
                     <strong className="skill-category">Backend:</strong>
-                    <span className="skill-text">Microservices (SpringBoot), DATA-ETL (Spring Batch, Spring Integration), Messaging Apps (RabbitMQ, Kafka), Build Tools (Gradle)</span>
+                    <span className="skill-text">Microservices (SpringBoot), DATA-ETL (Spring Batch, Spring Integration), Messaging Apps (RabbitMQ, Kafka), Build Tools (Gradle), Gradle Plugin Development, Hibernate/JPA, Azure, Batch Processing</span>
+                  </div>
+                  <div className="skill-item">
+                    <strong className="skill-category">AI &amp; GenAI:</strong>
+                    <span className="skill-text">Spring AI, RAG, OpenAI, Ollama, Embeddings, Vector DB (PGVector), Prompt Engineering</span>
                   </div>
                   <div className="skill-item">
                     <strong className="skill-category">Frontend:</strong>
@@ -104,7 +108,7 @@ function Home({ isDarkMode, toggleDarkMode }) {
                   </div>
                   <div className="skill-item">
                     <strong className="skill-category">Tools:</strong>
-                    <span className="skill-text">Git, GitHub, Docker, Linux</span>
+                    <span className="skill-text">Git, GitHub, Docker, Linux, Jenkins, Azure, OpenShift, GitHub Actions, Stonebranch</span>
                   </div>
                   <div className="skill-item">
                     <strong className="skill-category">Databases:</strong>
