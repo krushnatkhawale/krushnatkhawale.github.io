@@ -17,7 +17,28 @@ import educationData from '../data/education.json';
 const skills = [
   {
     category: 'Backend engineering',
-    items: ['Java', 'Spring Boot', 'Microservices', 'Spring Batch', 'Spring Integration'],
+    items: [
+      'Java',
+      'Spring Boot',
+      'Microservices',
+      'Spring Batch',
+      'Spring Integration',
+      'Hibernate/JPA',
+      'Gradle Plugin Development',
+      'Batch Processing',
+    ],
+  },
+  {
+    category: 'AI & GenAI',
+    items: [
+      'Spring AI',
+      'RAG',
+      'OpenAI',
+      'Ollama',
+      'Embeddings',
+      'Vector DB (PGVector)',
+      'Prompt Engineering',
+    ],
   },
   {
     category: 'Data & messaging',
@@ -25,7 +46,24 @@ const skills = [
   },
   {
     category: 'Platform & delivery',
-    items: ['OpenShift', 'PCF', 'Azure', 'Docker', 'Linux', 'Jenkins', 'Ansible', 'Gradle'],
+    items: [
+      'Azure',
+      'OpenShift',
+      'PCF',
+      'Docker',
+      'Linux',
+      'Jenkins',
+      'GitHub Actions',
+      'Stonebranch',
+      'Ansible',
+      'Gradle',
+      'Git',
+      'GitHub',
+    ],
+  },
+  {
+    category: 'Frontend',
+    items: ['React', 'JavaScript', 'HTML', 'CSS'],
   },
   {
     category: 'Engineering practice',
@@ -93,7 +131,7 @@ function About({ isDarkMode }) {
             <div>
               <p className="dashboard-eyebrow">ABOUT / ENGINEERING PROFILE</p>
               <h1 id="about-title">Krushnat Khawale</h1>
-              <p className="dashboard-role">Java backend engineer · TDD enthusiast · Clean coder</p>
+              <p className="dashboard-role">Java Backend Developer | Spring AI | Developer Tools | Building RAG &amp; Blogging Automation</p>
               <p className="dashboard-location"><FaMapMarkerAlt aria-hidden="true" /> Pune, India</p>
             </div>
           </div>

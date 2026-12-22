@@ -1,7 +1,7 @@
 {
   "portfolio": {
     "name": "Krushnat Khavale",
-    "title": "Java Backend Developer | TDD Enthusiast | Clean Coder",
+    "title": "Java Backend Developer | Spring AI | Developer Tools | Building RAG & Blogging Automation",
     "location": "Pune, India",
     "email": "krushnatkhawale@gmail.com",
     "about": "I'm a passionate Java developer with a keen interest in building modern server-side applications that are both performant and scalable. I enjoy solving complex problems and creating elegant solutions. When I'm not coding, I explore new technologies and use keyboards for music production.",
@@ -16,8 +16,19 @@
         "DATA-ETL (Spring Batch, Spring Integration)",
         "Messaging Apps (RabbitMQ, Kafka)",
         "Build Tools (Gradle)",
+        "Gradle Plugin Development",
+        "Hibernate/JPA",
         "Azure",
         "Batch Processing"
+      ],
+      "AI": [
+        "Spring AI",
+        "RAG",
+        "OpenAI",
+        "Ollama",
+        "Embeddings",
+        "Vector DB (PGVector)",
+        "Prompt Engineering"
       ],
       "frontend": [
         "HTML",
@@ -30,7 +41,11 @@
         "GitHub",
         "Docker",
         "Linux",
-        "Jenkins"
+        "Jenkins",
+        "Azure",
+        "OpenShift",
+        "GitHub Actions",
+        "Stonebranch"
       ],
       "databases": [
         "PostgreSQL",
