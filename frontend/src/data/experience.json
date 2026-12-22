@@ -5,7 +5,7 @@
     "company": "UBS",
     "time": "Oct 2024 - Present",
     "logo": "/images/UBS_Logo.svg",
-    "description": "• Led Oracle to Denodo data virtualization migration for batch processing\n• Migrated scheduling from Autosys to Stonebranch\n• Built threshold-based pause logic to stop batches on data quality issues\n• Deployed on OpenShift with Grafana monitoring\n• Hands-on IC role, not people management",
+    "description": "Led Oracle to Denodo data virtualization migration for SQL-based batch processing applications, migrated scheduling from Autosys to Stonebranch, and built threshold-based pause logic to stop batches on data quality issues; deployed on OpenShift and Azure with Grafana monitoring in a hands-on IC role.",
     "link": "https://www.ubs.com/global/en/legal/country/india.html"
   },
   {
@@ -14,7 +14,7 @@
     "company": "Capgemini",
     "time": "2021 - Oct 2024",
     "logo": "/images/Capgemini_Logo.png",
-    "description": "• Banking projects\n• Spring Boot microservices (PCF to OpenShift, GemFire to PostgreSQL migrations)\n• Batch processing\n• Production support and defect triage",
+    "description": "Worked on banking projects building Spring Boot microservices and batch processing applications, migrated services from PCF to OpenShift and data from Gemfire to Postgres, and handled production support and defect triage.",
     "link": "https://www.capgemini.com"
   },
   {
@@ -23,7 +23,7 @@
     "company": "Capgemini",
     "time": "2017 - 2019",
     "logo": "/images/Capgemini_Logo.png",
-    "description": "• Built backend apps using Spring Batch, Spring Boot, and RabbitMQ\n• Created and maintained CI/CD pipelines using Jenkins and Ansible for PCF and VMs",
+    "description": "Built backend apps using spring batch, springboot, messaging apps using RabbitMQ, created and maintained CI/CD pipelines using Jenkins and Ansible for PCF, VMs.",
     "link": "https://www.capgemini.com"
   },
   {
@@ -32,7 +32,7 @@
     "company": "Capgemini",
     "time": "2015 - 2017",
     "logo": "/images/Capgemini_Logo.png",
-    "description": "• Banking projects\n• Java, Spring, and SQL backend development",
+    "description": "Developed backend components for banking projects using Java, Spring, and SQL.",
     "link": "https://www.capgemini.com"
   }
 ]

@@ -292,9 +292,7 @@
   margin: 6px 0 0;
   color: var(--text-secondary-color);
   font-size: 12px;
-  line-height: 1.55;
   text-align: left;
-  white-space: pre-line;
 }
 
 .education-grid {
