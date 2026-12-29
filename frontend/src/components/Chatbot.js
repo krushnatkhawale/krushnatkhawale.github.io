@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useId } from 'react';
-import { FaTimes, FaComments, FaExpandAlt, FaCompressAlt, FaEnvelope } from 'react-icons/fa';
+import { FaTimes, FaExpandAlt, FaCompressAlt, FaEnvelope } from 'react-icons/fa';
 import ReactGA from 'react-ga4';
 import { scheduleSessionFinalizeBeacon } from '../utils/sessionBeacon';
 import { chatbotConfig, getBackendUrl, normalizeChatbotConfig } from '../utils/chatbotConfig';
@@ -27,6 +27,7 @@ function Chatbot({ isDarkMode, config }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isOpening, setIsOpening] = useState(false);
+  const [showTeaser, setShowTeaser] = useState(false);
   const [messages, setMessages] = useState([
     {
       id: 'welcome',
@@ -66,6 +67,22 @@ function Chatbot({ isDarkMode, config }) {
     const timer = window.setTimeout(() => setIsOpening(false), 1850);
     return () => window.clearTimeout(timer);
   }, [isOpening]);
+
+  // Show the glowing prompt teaser briefly after load unless chat was already opened
+  useEffect(() => {
+    if (!resolvedConfig.enabled || isOpen) {
+      setShowTeaser(false);
+      return undefined;
+    }
+
+    const showTimer = window.setTimeout(() => setShowTeaser(true), 1800);
+    const hideTimer = window.setTimeout(() => setShowTeaser(false), 8200);
+
+    return () => {
+      window.clearTimeout(showTimer);
+      window.clearTimeout(hideTimer);
+    };
+  }, [resolvedConfig.enabled, isOpen]);
 
   // Initialize session ID and restore active window state if present
   useEffect(() => {
@@ -512,18 +529,41 @@ function Chatbot({ isDarkMode, config }) {
 
   return (
     <div className={`chatbot-container ${isDarkMode ? 'dark-mode' : 'light-mode'}`}>
-      <button
-        className={`chatbot-bubble ${isOpen ? 'open' : ''}`}
-        onClick={() => {
-          if (!isOpen) setIsOpening(true);
-          setIsOpen(!isOpen);
-        }}
-        title="Chat with portfolio assistant"
-        aria-label={isOpen ? 'Close portfolio assistant chat' : 'Open portfolio assistant chat'}
-      >
-        <span>Chat</span>
-        {isOpen ? <FaTimes style={{ marginLeft: '5px' }} /> : <FaComments style={{ marginLeft: '5px' }} />}
-      </button>
+      <div className="chatbot-launcher-row">
+        {!isOpen && showTeaser && (
+          <button
+            type="button"
+            className="chatbot-teaser"
+            onClick={() => {
+              setShowTeaser(false);
+              setIsOpening(true);
+              setIsOpen(true);
+            }}
+          >
+            Ask about my work →
+          </button>
+        )}
+
+        <button
+          className={`chatbot-bubble ${isOpen ? 'open' : ''}`}
+          onClick={() => {
+            setShowTeaser(false);
+            if (!isOpen) setIsOpening(true);
+            setIsOpen(!isOpen);
+          }}
+          title="Chat with portfolio assistant"
+          aria-label={isOpen ? 'Close portfolio assistant chat' : 'Open portfolio assistant chat'}
+        >
+          <span>Chat</span>
+          {isOpen ? (
+            <FaTimes style={{ marginLeft: '5px' }} />
+          ) : (
+            <span className="chatbot-bubble-dots" aria-hidden="true">
+              <i></i><i></i><i></i>
+            </span>
+          )}
+        </button>
+      </div>
 
       {isOpen && (
         <div className={`chatbot-window ${isExpanded ? 'expanded' : ''} ${isDarkMode ? 'dark-mode' : 'light-mode'}`}>
