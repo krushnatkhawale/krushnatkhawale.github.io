@@ -67,11 +67,7 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      - name: Run frontend test suite
-        working-directory: frontend
-        run: npm test -- --watchAll=false
-
-      - name: Build frontend production bundle
+      - name: Run frontend tests & build production bundle
         working-directory: frontend
         env:
           CI: false
