@@ -74,6 +74,7 @@ jobs:
         run: npm run build
 
       - name: Share frontend build for E2E job
+        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: frontend-build
@@ -82,6 +83,7 @@ jobs:
 
   e2e-evidence:
     name: E2E Visual Evidence (Playwright)
+    if: github.event_name == 'pull_request'
     needs: [backend, frontend]
     runs-on: ubuntu-latest
     permissions:
