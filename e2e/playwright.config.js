@@ -25,8 +25,7 @@ module.exports = defineConfig({
     {
       name: 'chromium',
       use: {
-        browserName: 'chromium',
-        ...(process.env.CI ? { channel: 'chrome' } : {})
+        browserName: 'chromium'
       }
     }
   ],
