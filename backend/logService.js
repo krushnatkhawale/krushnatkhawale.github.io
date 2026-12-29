@@ -182,6 +182,12 @@ const logService = {
       query['agentAnalysis.leadScore'] = filters.leadScore;
     }
     return await SessionInsight.find(query).sort({ updatedAt: -1 });
+  },
+
+  models: {
+    RequestLog,
+    ErrorLog,
+    SessionInsight
   }
 };
 
