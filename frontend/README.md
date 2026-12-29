@@ -54,20 +54,20 @@ The chatbot widget and its limits can be updated from a single JSON file before 
 ## Testing
 
 ```bash
-# Run Chatbot component tests
-npm test -- --watchAll=false --testPathPattern=Chatbot.test.js
+# Run all frontend tests once (non-watch)
+npm run test:ci
 
-# Build production bundle
+# Run frontend tests + production build (prebuild runs test:ci automatically)
 npm run build
 ```
 
 ## Deploying to GitHub Pages
 
-1. Sync portfolio data and `chatbotConfig.json` into `backend/`, then build `frontend/`:
+1. Sync portfolio data and `chatbotConfig.json` into `backend/`, run backend and frontend test suites, and build `frontend/`:
    ```bash
    npm run predeploy
    ```
-2. Publish to `gh-pages`:
+2. Publish to `gh-pages` (automatically triggers `predeploy` before pushing):
    ```bash
    npm run deploy
    ```

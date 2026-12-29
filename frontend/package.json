@@ -19,11 +19,13 @@
   },
   "scripts": {
     "start": "react-scripts start",
+    "prebuild": "npm run test:ci",
     "build": "react-scripts build",
     "test": "react-scripts test",
+    "test:ci": "react-scripts test --watchAll=false",
     "eject": "react-scripts eject",
     "sync-data": "node ../backend/update-knowledge.js",
-    "predeploy": "npm run sync-data && npm run build",
+    "predeploy": "npm run sync-data && npm --prefix ../backend test && npm run build",
     "deploy": "gh-pages -d build"
   },
   "eslintConfig": {
@@ -31,6 +33,11 @@
       "react-app",
       "react-app/jest"
     ]
+  },
+  "jest": {
+    "moduleNameMapper": {
+      "^react-router/dom$": "<rootDir>/node_modules/react-router/dist/development/dom-export.js"
+    }
   },
   "browserslist": {
     "production": [

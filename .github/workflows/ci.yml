@@ -1,0 +1,239 @@
+name: CI Checks
+
+on:
+  pull_request:
+    branches:
+      - master
+  push:
+    branches:
+      - master
+
+jobs:
+  backend:
+    name: Backend Tests & JSON Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Syntax check backend scripts
+        working-directory: backend
+        run: |
+          node -c server.js
+          node -c serverHelpers.js
+          node -c llmClient.js
+          node -c agentService.js
+          node -c logService.js
+          node -c update-knowledge.js
+
+      - name: Validate JSON data files
+        run: |
+          python3 -m json.tool backend/knowledge.json > /dev/null
+          python3 -m json.tool backend/chatbot-config.json > /dev/null
+          for f in frontend/src/data/*.json; do python3 -m json.tool "$f" > /dev/null; done
+
+      - name: Run backend unit tests
+        working-directory: backend
+        run: npm test
+
+  frontend:
+    name: Frontend Tests & Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run frontend tests & build production bundle
+        working-directory: frontend
+        env:
+          CI: false
+        run: npm run build
+
+      - name: Share frontend build for E2E job
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-build
+          path: frontend/build/
+          retention-days: 1
+
+  e2e-evidence:
+    name: E2E Visual Evidence (Playwright)
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Download built frontend bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-build
+          path: frontend/build/
+
+      - name: Install backend and e2e dependencies
+        run: |
+          npm --prefix backend ci
+          npm --prefix e2e ci
+
+      - name: Cache Playwright Chromium browser
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
+
+      - name: Install Playwright Chromium (no sudo)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        working-directory: e2e
+        run: npx playwright install chromium
+
+      - name: Run Playwright E2E suite
+        working-directory: e2e
+        run: npm test
+
+      - name: Upload E2E screenshot & failure video evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-visual-evidence
+          path: |
+            e2e/test-results/**/*.jpg
+            e2e/test-results/**/*.webm
+          retention-days: 14
+
+      - name: Upload failure trace & HTML report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-debug-report
+          path: |
+            e2e/test-results/**/trace.zip
+            e2e/playwright-report/
+          retention-days: 7
+
+      - name: Publish PR screenshots to pr-evidence branch
+        id: publish-evidence
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+        env:
+          PR_NUM: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p /tmp/evidence-files
+          find e2e/test-results -name '*.jpg' -exec cp {} /tmp/evidence-files/ \;
+          if [ -z "$(ls -A /tmp/evidence-files 2>/dev/null)" ]; then
+            echo "has_images=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git worktree prune || true
+          if git fetch origin pr-evidence:pr-evidence 2>/dev/null; then
+            git worktree add /tmp/pr-evidence-wt pr-evidence
+          else
+            git worktree add --orphan -b pr-evidence /tmp/pr-evidence-wt
+          fi
+
+          rm -rf "/tmp/pr-evidence-wt/pr-${PR_NUM}"
+          mkdir -p "/tmp/pr-evidence-wt/pr-${PR_NUM}"
+          cp /tmp/evidence-files/*.jpg "/tmp/pr-evidence-wt/pr-${PR_NUM}/"
+
+          cd /tmp/pr-evidence-wt
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update E2E evidence for PR #${PR_NUM}"
+            git push -u origin pr-evidence
+          fi
+          SHA=$(git rev-parse HEAD)
+          echo "evidence_sha=${SHA}" >> "$GITHUB_OUTPUT"
+          echo "has_images=true" >> "$GITHUB_OUTPUT"
+
+      - name: Update PR description with inline visual evidence
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const prNumber = context.payload.pull_request.number;
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const statusIcon = '${{ job.status }}' === 'success' ? '✅' : '❌';
+            const hasImages = '${{ steps.publish-evidence.outputs.has_images }}' === 'true';
+            const sha = '${{ steps.publish-evidence.outputs.evidence_sha }}';
+            const rawBase = `https://raw.githubusercontent.com/${context.repo.owner}/${context.repo.repo}/${sha}/pr-${prNumber}`;
+
+            const startMarker = '<!-- e2e-visual-evidence -->';
+            const endMarker = '<!-- /e2e-visual-evidence -->';
+
+            const lines = [
+              startMarker,
+              `### ${statusIcon} E2E Visual Evidence`,
+              '',
+            ];
+
+            if (hasImages && sha) {
+              lines.push(
+                '| Home | About & Skills | Chatbot Contact | Chatbot Wrap-Up |',
+                '| :---: | :---: | :---: | :---: |',
+                `| ![Home](${rawBase}/01-home.jpg) | ![About](${rawBase}/02-about.jpg) | ![Chat Contact](${rawBase}/03-chat-contact.jpg) | ![Chat Wrap-Up](${rawBase}/04-chat-wrapup.jpg) |`,
+                ''
+              );
+            }
+
+            lines.push(
+              `- **Actions Run & Artifacts:** [View run & download \`e2e-visual-evidence\`](${runUrl})`,
+              endMarker
+            );
+
+            const section = lines.join('\n');
+            const { data: pr } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: prNumber
+            });
+
+            const existingBody = pr.body || '';
+            const blockRegex = new RegExp(`${startMarker}[\\s\\S]*?${endMarker}`, 'm');
+            const newBody = blockRegex.test(existingBody)
+              ? existingBody.replace(blockRegex, section)
+              : (existingBody.trim() ? `${existingBody.trim()}\n\n${section}` : section);
+
+            await github.rest.pulls.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: prNumber,
+              body: newBody
+            });
