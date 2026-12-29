@@ -73,8 +73,15 @@ jobs:
           CI: false
         run: npm run build
 
-  e2e-video:
-    name: E2E Video Evidence (Playwright)
+      - name: Share frontend build for E2E job
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-build
+          path: frontend/build/
+          retention-days: 1
+
+  e2e-evidence:
+    name: E2E Visual Evidence (Playwright)
     needs: [backend, frontend]
     runs-on: ubuntu-latest
     permissions:
@@ -89,35 +96,32 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: 'npm'
+          cache-dependency-path: e2e/package-lock.json
 
-      - name: Install backend, frontend, and e2e dependencies
+      - name: Download built frontend bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-build
+          path: frontend/build/
+
+      - name: Install backend and e2e dependencies (no sudo/browser download)
         run: |
           npm --prefix backend ci
-          npm --prefix frontend ci
           npm --prefix e2e ci
 
-      - name: Install Playwright Chromium browser
-        working-directory: e2e
-        run: npx playwright install --with-deps chromium
-
-      - name: Build frontend bundle for E2E
-        working-directory: frontend
-        env:
-          CI: false
-        run: npx react-scripts build
-
-      - name: Run Playwright E2E suite (records .webm video)
+      - name: Run Playwright E2E suite (uses pre-installed Chrome on CI)
         working-directory: e2e
         run: npm test
 
-      - name: Upload E2E video & screenshot evidence
+      - name: Upload E2E screenshot & failure video evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-video-evidence
+          name: e2e-visual-evidence
           path: |
-            e2e/test-results/**/*.webm
             e2e/test-results/**/*.jpg
+            e2e/test-results/**/*.webm
           retention-days: 14
 
       - name: Upload failure trace & HTML report
@@ -130,7 +134,7 @@ jobs:
             e2e/playwright-report/
           retention-days: 7
 
-      - name: Link E2E video evidence on PR
+      - name: Link E2E evidence on PR
         if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@v7
         with:
@@ -140,9 +144,9 @@ jobs:
             const marker = '<!-- e2e-video-evidence -->';
             const body = [
               marker,
-              `### ${statusIcon} Playwright E2E Video Evidence`,
+              `### ${statusIcon} Playwright E2E Visual Evidence`,
               '',
-              `- **Run:** [View Actions run & download \`e2e-video-evidence\` artifact (.webm video + report)](${runUrl})`,
+              `- **Run:** [View Actions run & download \`e2e-visual-evidence\` artifact (4 milestone screenshots + failure .webm if any)](${runUrl})`,
               `- **Covered flows:** Home & theme switch, Blogs timeline jump, Contact links, About WakaTime lightbox, and 5-question Chatbot + contact form + wrap-up.`,
             ].join('\n');
 

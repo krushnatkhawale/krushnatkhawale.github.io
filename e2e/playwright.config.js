@@ -15,7 +15,7 @@ module.exports = defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     viewport: { width: 1280, height: 800 },
     video: {
-      mode: 'on',
+      mode: 'retain-on-failure',
       size: { width: 640, height: 400 }
     },
     screenshot: 'only-on-failure',
@@ -24,7 +24,10 @@ module.exports = defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { browserName: 'chromium' }
+      use: {
+        browserName: 'chromium',
+        ...(process.env.CI ? { channel: 'chrome' } : {})
+      }
     }
   ],
   webServer: {
