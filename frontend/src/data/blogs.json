@@ -6,7 +6,12 @@
     "date": "2024-01-05",
     "category": "microservices",
     "link": "https://medium.com/@krushnatkhawale/unleashing-the-power-of-generative-ai-integrating-openais-api-with-springai-7bbc9ebbe138",
-    "tags": ["Spring Boot", "Spring AI", "OpenAI", "Java"]
+    "tags": [
+      "Spring Boot",
+      "Spring AI",
+      "OpenAI",
+      "Java"
+    ]
   },
   {
     "id": 2,
@@ -15,7 +20,11 @@
     "date": "2020-07-25",
     "category": "Backend",
     "link": "https://medium.com/@krushnatkhawale/opentracing-using-jaeger-with-spring-boot-web-application-ceaf8dd99fe9",
-    "tags": ["Spring Boot", "Microservices", "Architecture"]
+    "tags": [
+      "Spring Boot",
+      "Microservices",
+      "Architecture"
+    ]
   },
   {
     "id": "3",
@@ -36,11 +45,17 @@
   },
   {
     "id": "4",
-    "title": "Automating File Ingestion and Lifecycle Management with Spring Integration and Spring Batch",
-    "description": "How Spring Integration complements Spring Batch in the adapter module by managing signal-based file polling, pre-execution validation, JobLaunchingGateway triggers, and post-batch archiving.",
+    "title": "Spring Integration - automating file ingestion to spring-batch",
+    "description": "How Spring Integration can automate file ingestion for Spring Batch ETL processes with readiness signals, pre-execution validation, job triggering, and post-batch file routing.",
     "date": "2026-11-27",
     "category": "Spring Integration",
-    "link": "https://krushnatkhawale.github.io/blogify/adapter/0.1.0/",
-    "tags": ["Spring Integration", "Spring Batch", "File Processing", "Enterprise Integration Patterns", "Java"]
+    "link": "https://krushnatkhawale.github.io/spring-batch-example/adapter/adapter/0.1.0/",
+    "tags": [
+      "Spring Integration",
+      "Spring Batch",
+      "File Processing",
+      "Enterprise Integration Patterns",
+      "Java"
+    ]
   }
 ]
