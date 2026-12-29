@@ -6,41 +6,15 @@ const path = require('path');
 const logService = require('./logService');
 const { runTwoPartAgent } = require('./agentService');
 const { createLlmClient } = require('./llmClient');
+const {
+  loadChatbotConfig,
+  sanitizeFallbackTranscript,
+  classifyLlmError,
+  createSessionStore
+} = require('./serverHelpers');
 require('dotenv').config();
 
 const app = express();
-
-const loadChatbotConfig = () => {
-  const defaults = {
-    enabled: true,
-    maxQuestions: 5,
-    reminderAfterQuestion: 3,
-    resetWindowHours: 3,
-    idleTimeoutMinutes: 10
-  };
-  try {
-    const configPath = path.join(__dirname, 'chatbot-config.json');
-    if (!fs.existsSync(configPath)) return defaults;
-    const raw = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-    const maxQuestions = Math.max(1, Number(raw.maxQuestions) || defaults.maxQuestions);
-    const reminderAfterQuestion = Number.isFinite(Number(raw.reminderAfterQuestion))
-      ? Math.max(0, Math.min(maxQuestions, Number(raw.reminderAfterQuestion)))
-      : Math.max(1, maxQuestions - 2);
-    const resetWindowHours = Math.max(1, Number(raw.resetWindowHours) || defaults.resetWindowHours);
-    const idleTimeoutMinutes = Math.max(1, Number(raw.idleTimeoutMinutes) || defaults.idleTimeoutMinutes);
-
-    return {
-      enabled: raw.enabled !== false,
-      maxQuestions,
-      reminderAfterQuestion,
-      resetWindowHours,
-      idleTimeoutMinutes
-    };
-  } catch (err) {
-    console.warn('Failed to read chatbot-config.json, using defaults:', err.message);
-    return defaults;
-  }
-};
 
 const CHATBOT_CONFIG = loadChatbotConfig();
 const CHATBOT_ENABLED = CHATBOT_CONFIG.enabled;
@@ -125,47 +99,18 @@ const knowledgeBase = JSON.parse(
 );
 
 // Session storage with memory boundary & periodic cleanup
-const sessions = new Map();
 const MAX_SESSIONS = 5000;
-
-const createFreshSession = (now = Date.now()) => ({
-  count: 0,
-  resetTime: now + SESSION_WINDOW_MS,
-  lastActivityAt: now,
-  history: [],
-  transcript: [],
-  visitorContact: null,
-  visitorWrapUp: null,
-  lastAnalyzedCount: 0,
-  lastAnalyzedContactAt: null,
-  finalizingPromise: null
+const {
+  sessions,
+  getOrCreateSession,
+  hasUnanalyzedChanges,
+  consumeQuestion,
+  refundQuestion
+} = createSessionStore({
+  maxSessions: MAX_SESSIONS,
+  maxQuestions: MAX_QUESTIONS,
+  resetWindowHours: RESET_WINDOW_HOURS
 });
-
-const getOrCreateSession = (sessionId) => {
-  const now = Date.now();
-  if (!sessions.has(sessionId)) {
-    if (sessions.size >= MAX_SESSIONS) {
-      const oldestKey = sessions.keys().next().value;
-      if (oldestKey) sessions.delete(oldestKey);
-    }
-    sessions.set(sessionId, createFreshSession(now));
-  }
-
-  const session = sessions.get(sessionId);
-  if (now > session.resetTime) {
-    Object.assign(session, createFreshSession(now));
-  }
-  return session;
-};
-
-const hasUnanalyzedChanges = (session) => {
-  if (!session || session.transcript.length === 0) return false;
-  const contactAt = session.visitorContact?.submittedAt || null;
-  return (
-    session.transcript.length !== session.lastAnalyzedCount ||
-    contactAt !== session.lastAnalyzedContactAt
-  );
-};
 
 // Initialize provider-agnostic OpenAI Chat Completions client (defaults to Gemini endpoint)
 const llmClient = createLlmClient();
@@ -263,11 +208,9 @@ const sessionLimiter = (req, res, next) => {
     return res.status(400).json({ error: 'Session ID is required' });
   }
 
-  const session = getOrCreateSession(sessionId);
-  const now = Date.now();
+  const { allowed, session, remaining } = consumeQuestion(sessionId);
 
-  // Check limit
-  if (session.count >= MAX_QUESTIONS) {
+  if (!allowed) {
     return res.status(429).json({
       error: `You have reached the ${MAX_QUESTIONS}-question limit for this session. Please share your contact details or visit again in ${RESET_WINDOW_HOURS} hours.`,
       remaining: 0,
@@ -276,10 +219,7 @@ const sessionLimiter = (req, res, next) => {
     });
   }
 
-  session.count++;
-  session.lastActivityAt = now;
-
-  req.remainingQuestions = MAX_QUESTIONS - session.count;
+  req.remainingQuestions = remaining;
   req.currentSession = session;
   next();
 };
@@ -319,19 +259,6 @@ const getFullSystemInstruction = () => {
   return `${SYSTEM_PROMPT}\n\nHere is the complete knowledge base to answer from:\n${JSON.stringify(knowledgeBase, null, 2)}`;
 };
 
-const sanitizeFallbackTranscript = (rawTranscript) => {
-  if (!Array.isArray(rawTranscript)) return [];
-  return rawTranscript
-    .filter((item) => item && typeof item.question === 'string' && typeof item.answer === 'string')
-    .slice(0, MAX_QUESTIONS)
-    .map((item, idx) => ({
-      qNumber: Number(item.qNumber) || idx + 1,
-      question: item.question.trim().slice(0, 500),
-      answer: item.answer.trim().slice(0, 2000),
-      timestamp: typeof item.timestamp === 'string' ? item.timestamp : new Date().toISOString()
-    }));
-};
-
 // Chat endpoint
 app.post('/api/chat', sessionLimiter, async (req, res) => {
   const session = req.currentSession;
@@ -340,13 +267,13 @@ app.post('/api/chat', sessionLimiter, async (req, res) => {
     const { message, sessionId } = req.body;
 
     if (!message || message.trim().length === 0) {
-      session.count = Math.max(0, session.count - 1);
+      refundQuestion(session);
       return res.status(400).json({ error: 'Message cannot be empty' });
     }
 
     // Check message length (prevent abuse)
     if (message.length > 500) {
-      session.count = Math.max(0, session.count - 1);
+      refundQuestion(session);
       return res.status(400).json({ error: 'Message too long (max 500 characters)' });
     }
 
@@ -407,8 +334,7 @@ app.post('/api/chat', sessionLimiter, async (req, res) => {
     res.json(payload);
     console.log(`Response sent to session ${sessionId} (q=${session.count}/${MAX_QUESTIONS}):`, responseText);
   } catch (error) {
-    session.count = Math.max(0, session.count - 1);
-    const remaining = Math.max(0, MAX_QUESTIONS - session.count);
+    const remaining = refundQuestion(session);
     console.error('LLM API Error:', error);
 
     logService.createErrorLog({
@@ -419,38 +345,8 @@ app.post('/api/chat', sessionLimiter, async (req, res) => {
       stacktrace: error.stack
     });
 
-    const msg = error?.message || '';
-    const status = error?.status;
-
-    if (error?.code === 'MISSING_API_KEY' || status === 401 || status === 403 || /api key|api_key_invalid/i.test(msg)) {
-      return res.status(500).json({
-        code: 'CONFIG_ERROR',
-        remaining,
-        error: "My AI credentials seem to be taking an unscheduled day off. Please let Krushnat know, or explore his portfolio sections directly!"
-      });
-    }
-
-    if (status === 429 || /429|resource_exhausted|quota|rate limit|too many requests/i.test(msg)) {
-      return res.status(503).json({
-        code: 'UPSTREAM_QUOTA',
-        remaining,
-        error: "My AI brain just hit its API quota for the moment—apparently even virtual assistants have a daily coffee budget! Your question wasn't counted, so please try again shortly or reach out to Krushnat directly."
-      });
-    }
-
-    if (status === 503 || /503|service unavailable|high demand|overloaded|temporarily unavailable/i.test(msg)) {
-      return res.status(503).json({
-        code: 'UPSTREAM_OVERLOADED',
-        remaining,
-        error: "Looks like Gemini is stuck in rush-hour traffic right now (high server demand). Good news: this question didn't count against your limit—try again in a few seconds, or check out Krushnat's projects in the meantime!"
-      });
-    }
-
-    res.status(500).json({
-      code: 'CHAT_ERROR',
-      remaining,
-      error: "I tripped over a loose wire trying to answer that—and your question didn't count against your limit. Please try asking again in a moment!"
-    });
+    const classified = classifyLlmError(error, remaining);
+    return res.status(classified.httpStatus).json(classified.body);
   }
 });
 
@@ -470,7 +366,7 @@ app.post('/api/session/contact', async (req, res) => {
 
     const session = getOrCreateSession(sessionId);
     if (session.transcript.length === 0 && Array.isArray(transcriptFallback)) {
-      session.transcript = sanitizeFallbackTranscript(transcriptFallback);
+      session.transcript = sanitizeFallbackTranscript(transcriptFallback, MAX_QUESTIONS);
     }
 
     session.lastActivityAt = Date.now();
@@ -517,7 +413,7 @@ app.post('/api/session/finalize', async (req, res) => {
 
     const session = getOrCreateSession(sessionId);
     if (session.transcript.length === 0 && Array.isArray(transcriptFallback)) {
-      session.transcript = sanitizeFallbackTranscript(transcriptFallback);
+      session.transcript = sanitizeFallbackTranscript(transcriptFallback, MAX_QUESTIONS);
     }
 
     if (session.transcript.length === 0 && !session.visitorContact) {

@@ -7,7 +7,7 @@ test('sorts articles newest-first and provides a year navigator', () => {
 
   const titles = Array.from(document.querySelectorAll('.blog-card-title a'))
     .map((link) => link.textContent);
-  expect(titles[0]).toMatch(/Automating File Ingestion/);
+  expect(titles[0]).toMatch(/Spring Integration - automating file ingestion/i);
   expect(titles[1]).toMatch(/Blogify/);
   expect(titles[titles.length - 1]).toMatch(/OpenTracing/);
 
