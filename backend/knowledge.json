@@ -199,7 +199,7 @@
         "description": "How Spring Integration can automate file ingestion for Spring Batch ETL processes with readiness signals, pre-execution validation, job triggering, and post-batch file routing.",
         "date": "2026-11-27",
         "category": "Spring Integration",
-        "link": "https://krushnatkhawale.github.io/spring-batch-example/adapter/adapter/0.1.0/",
+        "link": "https://krushnatkhawale.github.io/spring-batch-example/adapter/spring-integration-and-batch-example/0.1.0/",
         "tags": [
           "Spring Integration",
           "Spring Batch",
