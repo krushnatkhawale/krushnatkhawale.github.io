@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 
 const LOCAL_API_BASE = 'http://127.0.0.1:4174';
 
-test('end-to-end portfolio navigation, theme switching, and 5-question chatbot flow', async ({ page }) => {
+test('end-to-end portfolio navigation, theme switching, and 5-question chatbot flow', async ({ page }, testInfo) => {
   const pageErrors = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
@@ -34,6 +34,7 @@ test('end-to-end portfolio navigation, theme switching, and 5-question chatbot f
   await expect(page.getByRole('heading', { name: 'Krushnat Khawale' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Work Experience' })).toBeVisible();
   expect(healthPinged).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('01-home.jpg'), type: 'jpeg', quality: 72 });
 
   // Switch appearance themes
   const themePicker = page.getByRole('combobox', { name: /Choose appearance theme/i });
@@ -56,6 +57,7 @@ test('end-to-end portfolio navigation, theme switching, and 5-question chatbot f
   // 4. About page & WakaTime chart modal
   await page.getByRole('link', { name: 'About' }).click();
   await expect(page.getByRole('heading', { name: 'Technical strengths' })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('02-about.jpg'), type: 'jpeg', quality: 72 });
   await page.getByRole('button', { name: /Enlarge Languages WakaTime chart/i }).click();
   await expect(page.getByRole('dialog', { name: 'Languages' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -85,6 +87,7 @@ test('end-to-end portfolio navigation, theme switching, and 5-question chatbot f
   await page.getByRole('button', { name: 'Share Contact Details' }).click();
   await page.getByLabel('Name (optional)').fill('Aarav Mehta');
   await page.getByLabel('Email or LinkedIn *').fill('aarav@example.com');
+  await page.screenshot({ path: testInfo.outputPath('03-chat-contact.jpg'), type: 'jpeg', quality: 72 });
   await page.getByRole('button', { name: 'Send Details' }).click();
   await expect(page.getByText(/Krushnat has your contact details/)).toBeVisible();
   await expect(page.getByText('2/5 left')).toBeVisible();
@@ -98,6 +101,7 @@ test('end-to-end portfolio navigation, theme switching, and 5-question chatbot f
 
   await expect(page.getByText('Session Summary · Limit Reached (5/5)')).toBeVisible();
   await expect(page.getByPlaceholder(/5-question limit reached/)).toBeDisabled();
+  await page.screenshot({ path: testInfo.outputPath('04-chat-wrapup.jpg'), type: 'jpeg', quality: 72 });
 
   expect(pageErrors).toEqual([]);
 });

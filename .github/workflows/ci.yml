@@ -110,15 +110,25 @@ jobs:
         working-directory: e2e
         run: npm test
 
-      - name: Upload E2E video & Playwright report artifacts
+      - name: Upload E2E video & screenshot evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-video-evidence
           path: |
-            e2e/test-results/
+            e2e/test-results/**/*.webm
+            e2e/test-results/**/*.jpg
+          retention-days: 14
+
+      - name: Upload failure trace & HTML report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-debug-report
+          path: |
+            e2e/test-results/**/trace.zip
             e2e/playwright-report/
-          retention-days: 30
+          retention-days: 7
 
       - name: Link E2E video evidence on PR
         if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository

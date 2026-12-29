@@ -14,7 +14,10 @@ module.exports = defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:4173',
     viewport: { width: 1280, height: 800 },
-    video: 'on',
+    video: {
+      mode: 'on',
+      size: { width: 640, height: 400 }
+    },
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure'
   },
