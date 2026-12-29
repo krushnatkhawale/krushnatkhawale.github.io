@@ -255,3 +255,22 @@ test('keeps remaining quota intact and offers Leave contact on upstream Gemini 5
   expect(screen.getByRole('button', { name: 'Leave contact' })).toBeInTheDocument();
   global.fetch = originalFetch;
 });
+
+test('shows glowing prompt teaser briefly on load and opens chat when clicked', () => {
+  jest.useFakeTimers();
+  render(<Chatbot isDarkMode={false} />);
+
+  expect(screen.queryByRole('button', { name: 'Ask about my work →' })).not.toBeInTheDocument();
+
+  act(() => {
+    jest.advanceTimersByTime(1800);
+  });
+
+  const teaserBtn = screen.getByRole('button', { name: 'Ask about my work →' });
+  expect(teaserBtn).toBeInTheDocument();
+
+  fireEvent.click(teaserBtn);
+
+  expect(screen.getByRole('heading', { name: 'Portfolio Assistant' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Ask about my work →' })).not.toBeInTheDocument();
+});
